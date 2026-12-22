@@ -25,9 +25,9 @@ describe('lineage', () => {
   it('builds the paternal tree from the root', () => {
     const lineage = buildLineage(demoFamily, 'mohammed');
     expect(lineage.root.children.map((c) => c.person.id)).toEqual([
-      'abdullah',
-      'daifallah',
       'matrouk',
+      'daifallah',
+      'abdullah',
     ]);
     expect(lineage.root.weight).toBe(demoFamily.length);
     expect(pathTo(lineage, 'salem').map((n) => n.person.name)).toEqual([

@@ -128,7 +128,8 @@ export function layoutTree2D(
     fanRows(leaves.length).forEach(({ reach, n }, row) => {
       const step = Math.min(LEAF_STEP, LEAF_SPREAD / Math.max(1, n - 1));
       const offset = row % 2 ? step / 2 : 0;
-      for (let i = 0; i < n; i++)
+      // Eldest first, from the right, as Arabic reads.
+      for (let i = n - 1; i >= 0; i--)
         slots.push({ angle: heading + (i - (n - 1) / 2) * step + offset, reach });
     });
     leaves.forEach((leaf, i) => {
@@ -162,7 +163,9 @@ export function layoutTree2D(
     start: number,
     span: number,
   ) => {
-    const forks = node.children.filter((c) => c.children.length > 0);
+    // Children come eldest first; in Arabic the eldest sits on the right, so lay out from the left
+    // with the youngest.
+    const forks = node.children.filter((c) => c.children.length > 0).reverse();
     const forkWeight = forks.reduce((s, c) => s + c.weight, 0);
     let cursor = start;
     for (const child of forks) {

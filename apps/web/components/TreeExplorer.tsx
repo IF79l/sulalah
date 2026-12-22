@@ -175,6 +175,19 @@ export function TreeExplorer({
     }
   };
 
+  // The person card covers the right of a wide screen and the bottom of a phone; the camera
+  // frames the chosen branch in what is left, under the lineage path when it shows.
+  const coverOf = () => {
+    const sheet = document.querySelector<HTMLElement>('[data-sheet]');
+    const wide = window.matchMedia('(min-width: 768px)').matches;
+    const crumbs = path.length > 1 && !window.matchMedia('(min-width: 1280px)').matches ? 52 : 0;
+    if (!sheet) return { top: crumbs };
+    const r = sheet.getBoundingClientRect();
+    return wide
+      ? { top: crumbs, right: Math.max(0, window.innerWidth - r.left) + 16 }
+      : { top: crumbs, bottom: r.height };
+  };
+
   return (
     <>
       <div className="fixed inset-x-0 top-14 bottom-0 md:top-16">
@@ -187,6 +200,7 @@ export function TreeExplorer({
           selectedId={selected}
           fitSignal={fit}
           zoomSignal={zoom}
+          cover={coverOf}
           onSelect={(id, p) => {
             setSelected(id);
             setPath(p);
@@ -304,7 +318,7 @@ export function TreeExplorer({
       {panel ? (
         panel
       ) : person ? (
-        <Sheet label={person.name}>
+        <Sheet label={person.name} peek>
           <div className="flex items-center justify-between border-b border-line/25 bg-surface-low/60 px-4 py-2.5">
             <span className="flex items-center gap-2 text-caption font-semibold text-muted">
               <Icon name="badge" className="text-forest" />
