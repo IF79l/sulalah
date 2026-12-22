@@ -39,6 +39,8 @@ export interface LivingTreeProps {
   zoomSignal?: { n: number; factor: number };
   /** What the host covers right now (a card, a sheet), read each time the camera flies. */
   cover?: () => Cover;
+  /** Draw it grown, with no first sprouting (print, thumbnails). */
+  still?: boolean;
   className?: string;
 }
 
@@ -77,6 +79,7 @@ function LivingTreeScene({
   fitSignal = 0,
   zoomSignal,
   cover,
+  still = false,
   className,
 }: LivingTreeProps) {
   const lineage = useMemo(() => buildLineage(people, rootId, unions), [people, rootId, unions]);
@@ -144,10 +147,10 @@ function LivingTreeScene({
   // grows out of their father's branch, their leaf unfolds and their name fades in.
   // The first time a tree opens in a visit it sprouts from the ground, generation by generation.
   // Decided before the first paint, so the grown tree never flashes up first.
+  const sproutKey = `lt-sprouted:${rootId}:${title ?? ''}`;
   const [first] = useState(() => {
-    const key = `lt-sprouted:${rootId}`;
     try {
-      if (prefersReducedMotion() || sessionStorage.getItem(key) === '1') return null;
+      if (still || prefersReducedMotion() || sessionStorage.getItem(sproutKey) === '1') return null;
     } catch {
       return null;
     }
@@ -160,7 +163,7 @@ function LivingTreeScene({
     if (!known.current) {
       known.current = new Set(people.map((p) => p.id));
       try {
-        sessionStorage.setItem(`lt-sprouted:${rootId}`, '1');
+        sessionStorage.setItem(sproutKey, '1');
       } catch {}
       if (first) run(first.end + 50);
       return;

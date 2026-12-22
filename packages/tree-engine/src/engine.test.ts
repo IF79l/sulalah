@@ -115,6 +115,13 @@ describe('2D layout', () => {
     for (const m of layout.marks) if (m.kind !== 'root') expect(m.position[1]).toBeLessThan(0);
   });
 
+  it('puts the eldest son on the right, as Arabic reads', () => {
+    // matrouk, daifallah, abdullah are entered eldest first.
+    const x = (id: string) => layout.markById.get(id)!.position[0];
+    expect(x('matrouk')).toBeGreaterThan(x('daifallah'));
+    expect(x('daifallah')).toBeGreaterThan(x('abdullah'));
+  });
+
   it('is deterministic', () => {
     expect(layoutTree2D(buildLineage(demoFamily, 'mohammed')).marks).toEqual(layout.marks);
   });
