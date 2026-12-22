@@ -1,0 +1,45 @@
+name: Deploy production
+# Puts main on the production server inside the Kingdom (deploy/riyadh). Runs only when someone
+# presses "Run workflow" and Faisal approves the "production" environment. The server builds the
+# app itself, applies new migrations and keeps the previous app for `deploy.sh rollback`.
+#
+# Secrets on the "production" environment:
+#   PROD_SSH_HOST         the server's public IP or name
+#   PROD_SSH_USER         e.g. ubuntu
+#   PROD_SSH_KEY          a private key made only for deploys (its public half in the server's authorized_keys)
+#   PROD_SSH_KNOWN_HOSTS  the line `ssh-keyscan <host>` prints, checked before connecting
+on:
+  workflow_dispatch:
+    inputs:
+      rollback:
+        description: Go back to the app before the last deploy instead
+        type: boolean
+        default: false
+
+concurrency: production
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 40
+    steps:
+      - name: Connect and deploy
+        env:
+          HOST: ${{ secrets.PROD_SSH_HOST }}
+          USER: ${{ secrets.PROD_SSH_USER }}
+          KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+          SHA: ${{ github.sha }}
+          ROLLBACK: ${{ inputs.rollback }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          if [ "$ROLLBACK" = true ]; then
+            cmd='cd ~/sulalah/deploy/riyadh && ./scripts/deploy.sh rollback'
+          else
+            cmd="cd ~/sulalah && git fetch --quiet origin main && git checkout --quiet --detach $SHA && cd deploy/riyadh && ./scripts/deploy.sh"
+          fi
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes "$USER@$HOST" "$cmd"

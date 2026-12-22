@@ -1,0 +1,235 @@
+# سُلالة على سيرفر واحد داخل المملكة (docs/PRODUCTION-RIYADH.md).
+# Everything that holds or serves real people's data runs here: the app, the database, sign in,
+# the tree files, the daily jobs and the backups. Nothing is sent outside the server except the
+# encrypted nightly backup, which goes to object storage in the same region.
+#
+#   cd deploy/riyadh && ./scripts/setup.sh   # once: writes .env with fresh secrets
+#   ./scripts/deploy.sh                      # build, start, apply migrations
+#
+# Only Caddy listens on the internet (80/443). The database and services are on the private
+# Docker network; the database is also on 127.0.0.1:5432 for SSH tunnels and nothing else.
+
+name: sulalah
+
+x-db-host: &db-host
+  POSTGRES_HOST: db
+
+services:
+  db:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    command:
+      [
+        'postgres',
+        '-c',
+        'config_file=/etc/postgresql/postgresql.conf',
+        '-c',
+        'log_min_messages=fatal',
+      ]
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
+      PGPASSWORD: ${POSTGRES_PASSWORD:?run scripts/setup.sh first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_EXP: ${JWT_EXPIRY:-3600}
+    volumes:
+      - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+      - ./db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
+      - ./data/db:/var/lib/postgresql/data
+      - db-config:/etc/postgresql-custom
+    ports:
+      - 127.0.0.1:5432:5432
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres', '-h', 'localhost']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  auth:
+    image: supabase/gotrue:v2.200.0
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: https://${API_DOMAIN}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_DB_MAX_POOL_SIZE: 10
+      GOTRUE_DB_MAX_IDLE_POOL_SIZE: 10
+      GOTRUE_DB_CONN_MAX_IDLE_TIME: 1s
+      GOTRUE_SITE_URL: https://${APP_DOMAIN}
+      GOTRUE_URI_ALLOW_LIST: https://${APP_DOMAIN}/**
+      GOTRUE_DISABLE_SIGNUP: 'false'
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: ${JWT_EXPIRY:-3600}
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_JWT_ISSUER: https://${API_DOMAIN}/auth/v1
+      # Phone only, as on staging: no email sign in, no anonymous users.
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: 'false'
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: 'false'
+      GOTRUE_EXTERNAL_PHONE_ENABLED: 'true'
+      GOTRUE_SMS_AUTOCONFIRM: 'true'
+      GOTRUE_SMS_OTP_EXP: 300
+      GOTRUE_SMS_OTP_LENGTH: 6
+      GOTRUE_SMS_MAX_FREQUENCY: 60s
+      GOTRUE_RATE_LIMIT_SMS_SENT: ${SMS_PER_HOUR:-60}
+      # The code goes out through the app (WhatsApp first, then SMS): apps/web/app/api/auth/sms-hook.
+      # Auth accepts only https here; the name resolves to Caddy on the private network, so the
+      # call never leaves the server.
+      GOTRUE_HOOK_SEND_SMS_ENABLED: 'true'
+      GOTRUE_HOOK_SEND_SMS_URI: https://${APP_DOMAIN}/api/auth/sms-hook
+      GOTRUE_HOOK_SEND_SMS_SECRETS: ${SEND_SMS_HOOK_SECRET}
+      # Test numbers like 966500000001:123456, for checking the server before launch. Empty on launch.
+      GOTRUE_SMS_TEST_OTP: ${SMS_TEST_OTP:-}
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:9999/health']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rest:
+    image: postgrest/postgrest:v14.18
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_MAX_ROWS: 1000
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY:-3600}
+      PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_ADMIN_SERVER_HOST: localhost
+    healthcheck:
+      test: ['CMD', 'postgrest', '--ready']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  storage:
+    image: supabase/storage-api:v1.112.8
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      rest: { condition: service_started }
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      POSTGREST_URL: http://rest:3000
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      STORAGE_PUBLIC_URL: https://${API_DOMAIN}
+      REQUEST_ALLOW_X_FORWARDED_PATH: 'true'
+      FILE_SIZE_LIMIT: 52428800
+      STORAGE_BACKEND: file
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      GLOBAL_S3_BUCKET: sulalah
+      TENANT_ID: sulalah
+      REGION: me-riyadh-1
+      ENABLE_IMAGE_TRANSFORMATION: 'false'
+    volumes:
+      - ./data/storage:/var/lib/storage
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://localhost:5000/status']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_APP_ENV: production
+        NEXT_PUBLIC_SUPABASE_URL: https://${API_DOMAIN}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+        NEXT_PUBLIC_APP_URL: https://${APP_DOMAIN}
+        NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY: ${MOYASAR_PUBLISHABLE_KEY:-}
+        NEXT_PUBLIC_PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}
+    image: sulalah-web:${WEB_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      auth: { condition: service_healthy }
+      rest: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    env_file:
+      - path: .env.app
+        required: false
+    environment:
+      # Baked into the build above, and set again here because server code that reads
+      # process.env as a whole (messaging, payments) only sees what the container has.
+      NEXT_PUBLIC_APP_ENV: production
+      NEXT_PUBLIC_SUPABASE_URL: https://${API_DOMAIN}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+      NEXT_PUBLIC_APP_URL: https://${APP_DOMAIN}
+      NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY: ${MOYASAR_PUBLISHABLE_KEY:-}
+      NEXT_PUBLIC_PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}
+      SUPABASE_SECRET_KEY: ${SERVICE_ROLE_KEY}
+      CRON_SECRET: ${CRON_SECRET}
+      SEND_SMS_HOOK_SECRET: ${SEND_SMS_HOOK_SECRET}
+      # The server talks to the database's API by its public address so sign-in cookies match the
+      # browser's; Caddy's network aliases keep that call inside the server.
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      web: { condition: service_started }
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      API_DOMAIN: ${API_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      CADDY_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+      - caddy-config:/config
+    networks:
+      default:
+        aliases:
+          - ${APP_DOMAIN}
+          - ${API_DOMAIN}
+
+  # Daily jobs that Vercel ran before (apps/web/vercel.json) and the nightly encrypted backup.
+  jobs:
+    build: ./jobs
+    image: sulalah-jobs:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      <<: *db-host
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      CRON_SECRET: ${CRON_SECRET}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      RCLONE_CONFIG_REMOTE_TYPE: s3
+      RCLONE_CONFIG_REMOTE_PROVIDER: Other
+      RCLONE_CONFIG_REMOTE_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_REMOTE_REGION: ${BACKUP_S3_REGION:-me-riyadh-1}
+      RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:-}
+      RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:-}
+      RCLONE_CONFIG_REMOTE_FORCE_PATH_STYLE: 'true'
+    volumes:
+      - ./data/storage:/storage:ro
+      - ./backups:/backups
+
+volumes:
+  db-config:
+  caddy-config:

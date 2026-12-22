@@ -1,7 +1,8 @@
 name: Database
-# Migrations go to staging as soon as they reach main, and to production only after someone
-# approves the "production" environment in GitHub (Settings > Environments > production >
-# Required reviewers). Until a project's ref is set as a repository variable, its job is skipped.
+# Migrations go to staging as soon as they reach main. Production is the server inside the
+# Kingdom: its migrations run with each deploy (deploy/riyadh/scripts/deploy.sh, started by the
+# "Deploy production" workflow after Faisal approves it). Until STAGING_PROJECT_REF is set as a
+# repository variable, this job is skipped.
 on:
   push:
     branches: [main]
@@ -42,23 +43,7 @@ jobs:
           SUPABASE_URL: https://${{ vars.STAGING_PROJECT_REF }}.supabase.co
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.STAGING_PUBLISHABLE_KEY }}
           APP_URL: ${{ vars.STAGING_APP_URL }}
-          PRODUCTION_SUPABASE_URL: https://${{ vars.PRODUCTION_PROJECT_REF }}.supabase.co
+          PRODUCTION_SUPABASE_URL: ${{ vars.PRODUCTION_API_URL }}
           DEMO_PHONE: ${{ vars.STAGING_DEMO_PHONE }}
           DEMO_OTP: ${{ secrets.STAGING_DEMO_OTP }}
           DEMO_TREE_KEY: ${{ secrets.STAGING_DEMO_TREE_KEY }}
-
-  production:
-    needs: staging
-    if: vars.PRODUCTION_PROJECT_REF != '' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: production
-    env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: 2.120.0
-      - run: supabase link --project-ref ${{ vars.PRODUCTION_PROJECT_REF }}
-      - run: supabase db push
