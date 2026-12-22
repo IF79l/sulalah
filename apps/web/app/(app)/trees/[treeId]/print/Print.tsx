@@ -126,6 +126,7 @@ export function Print() {
                   rootId={s.tree.rootId}
                   ancestors={s.tree.ancestors}
                   title={s.tree.title}
+                  still
                   className="pointer-events-none size-full"
                 />
               </div>

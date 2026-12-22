@@ -233,7 +233,7 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
               <span className="hidden sm:inline">العودة إلى أشجاري</span>
             </Link>
             <span className="hidden h-6 w-px bg-line/50 md:block" />
-            <Logo className="hidden text-[0.9rem] md:inline-flex" />
+            <Logo className="text-[0.9rem] max-md:hidden" />
           </div>
 
           <ol className="flex items-center gap-2 md:gap-3" aria-label="خطوات إنشاء الشجرة">
@@ -284,9 +284,9 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
             ))}
           </ol>
 
-          <Chip className="hidden md:inline-flex" icon="forest">
-            {title}
-          </Chip>
+          <span className="hidden md:block">
+            <Chip icon="forest">{title}</Chip>
+          </span>
         </div>
       </header>
 
