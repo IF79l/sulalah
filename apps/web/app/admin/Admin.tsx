@@ -1,6 +1,6 @@
 'use client';
 
-import { planIds, testPlanPrices, validVatNumber, type PlanId } from '@sulalah/domain';
+import { paidPlanIds, launchPlanPrices, validVatNumber, type PlanId } from '@sulalah/domain';
 import { Button, Chip, Field, Icon, Logo, Medallion, buttonClass, cn, latinDigits } from '@sulalah/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -125,7 +125,7 @@ function demoAdmin(s: ReturnType<typeof useDemo>): AdminBilling {
         treeId: 'al-otaibi-23',
         kind: 'renewal',
         plan: 'extended',
-        amount: testPlanPrices.extended.monthly,
+        amount: launchPlanPrices.extended.monthly!,
         status: 'failed',
         failureReason: 'رصيد البطاقة غير كاف',
         provider: 'sandbox',
@@ -136,7 +136,7 @@ function demoAdmin(s: ReturnType<typeof useDemo>): AdminBilling {
         treeId: 'al-abdulaziz',
         kind: 'new',
         plan: 'tribe',
-        amount: testPlanPrices.tribe.annual,
+        amount: launchPlanPrices.tribe.annual!,
         status: 'paid',
         failureReason: null,
         provider: 'sandbox',
@@ -664,11 +664,11 @@ function Prices({
     <Panel title="الأسعار" icon="sell">
       <div className="grid gap-5 p-5">
         <p className="text-caption leading-relaxed text-muted">
-          بالريال شاملة الضريبة. اترك الخانة فاضية لتبقى &quot;يُعلن عند الإطلاق&quot;. السعر الجديد
+          بالريال شاملة الضريبة. باقة &quot;العائلة&quot; مجانية دائمًا. اترك الخانة فاضية لتبقى &quot;يُعلن عند الإطلاق&quot;. السعر الجديد
           يسري على الاشتراكات الجديدة والتجديدات القادمة.
         </p>
-        {planIds.map((id) => {
-          const d = draft[id];
+        {paidPlanIds.map((id) => {
+          const d = draft[id] ?? { m: "", a: "" };
           return (
             <div key={id} className="grid gap-3 rounded-xl border border-line/40 p-4">
               <span className="text-body font-semibold text-forest">{planName[id]}</span>

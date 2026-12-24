@@ -41,7 +41,7 @@ function Tree({ x, s, d0 = 0 }: { x: number; s: number; d0?: number }) {
   );
 }
 
-/** The plan's size as a picture: a sapling, a full tree, a grove. Drawn in when scrolled to. */
+/** The plan's size as a picture: a sapling, a young tree, a full tree, a grove. Drawn in when scrolled to. */
 export function PlanArt({ plan }: { plan: PlanId }) {
   return (
     <svg viewBox="0 0 160 100" className="h-28 w-auto md:h-32" aria-hidden="true">
@@ -53,6 +53,8 @@ export function PlanArt({ plan }: { plan: PlanId }) {
           <Leaf x={-14} y={-30} r={-160} d={2.6} tone="daughter" />
           <Leaf x={1} y={-16} r={-20} d={3.2} />
         </g>
+      ) : plan === 'large' ? (
+        <Tree x={80} s={0.85} />
       ) : plan === 'extended' ? (
         <Tree x={80} s={1.15} />
       ) : (

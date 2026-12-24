@@ -9,7 +9,7 @@ import { supabaseStore } from '@/server/billing/store';
 import { ownCheckout, ownerOf } from '@/server/billing/view';
 
 const body = z.object({
-  plan: z.enum(planIds as ['family', 'extended', 'tribe']),
+  plan: z.enum(planIds as ['family', 'large', 'extended', 'tribe']),
   cycle: z.enum(['monthly', 'annual']),
 });
 

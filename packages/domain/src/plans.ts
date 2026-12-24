@@ -1,8 +1,20 @@
 import type { PlanOffer } from './billing';
 
-export type PlanId = 'family' | 'extended' | 'tribe';
+export type PlanId = 'family' | 'large' | 'extended' | 'tribe';
 
-export const planIds: PlanId[] = ['family', 'extended', 'tribe'];
+/** Smallest to largest. */
+export const planIds: PlanId[] = ['family', 'large', 'extended', 'tribe'];
+
+/**
+ * The plan every tree starts on, free with no time limit. It is never bought: growing past its
+ * cap means subscribing to a bigger plan.
+ */
+export const FREE_PLAN: PlanId = 'family';
+
+export const isFreePlan = (id: PlanId) => id === FREE_PLAN;
+
+/** The plans that can be bought. */
+export const paidPlanIds: PlanId[] = planIds.filter((id) => !isFreePlan(id));
 
 export interface PlanLimits {
   maxPersons: number;
@@ -12,19 +24,23 @@ export interface PlanLimits {
 
 /** Defaults from the product report; real values live in the `plans` table. */
 export const defaultPlanLimits: Record<PlanId, PlanLimits> = {
-  family: { maxPersons: 50, maxReviewers: 1 },
+  family: { maxPersons: 50, maxReviewers: 0 },
+  large: { maxPersons: 100, maxReviewers: 2 },
   extended: { maxPersons: 500, maxReviewers: 5 },
-  tribe: { maxPersons: 10_000, maxReviewers: 20 },
+  tribe: { maxPersons: 5_000, maxReviewers: 20 },
 };
 
 /**
- * Prices used only on the sample tree and on staging, so the whole payment path can be tried
- * before the real prices are announced. Production starts with no price at all.
+ * The launch prices Faisal approved (2026-12-24), in halalas with VAT: 199, 499 and 1,499 SAR a
+ * year. Monthly is the annual price over ten. The free plan has none. They are shown on the
+ * sample tree and charged on staging; production takes them from the plans table, where the
+ * platform admin enters them once payments open.
  */
-export const testPlanPrices: Record<PlanId, { monthly: number; annual: number }> = {
-  family: { monthly: 1_900, annual: 19_000 },
-  extended: { monthly: 4_900, annual: 49_000 },
-  tribe: { monthly: 14_900, annual: 149_000 },
+export const launchPlanPrices: Record<PlanId, { monthly: number | null; annual: number | null }> = {
+  family: { monthly: null, annual: null },
+  large: { monthly: 2_000, annual: 19_900 },
+  extended: { monthly: 5_000, annual: 49_900 },
+  tribe: { monthly: 15_000, annual: 149_900 },
 };
 
 /** The plans as they ship: the default limits, no prices until launch. */

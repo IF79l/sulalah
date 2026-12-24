@@ -51,6 +51,8 @@ select tests.ok((select count(*) from public.profiles) = 4, 'every new account g
 
 -- ---------- Planting ----------
 
+-- The free plan takes no assistant reviewers; this file needs one seat for its reviewer.
+update public.plans set max_reviewers = 1 where id = 'family';
 set role authenticated;
 select tests.as_user('amal');
 update public.profiles set first_name = 'أمل', father_name = 'سعد' where id = auth.uid();

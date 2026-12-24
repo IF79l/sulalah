@@ -28,6 +28,7 @@ const steps = [
 
 const plans: { id: PlanId; name: string; who: string }[] = [
   { id: 'family', name: 'العائلة', who: 'أب وأم وأبناؤهم' },
+  { id: 'large', name: 'العائلة الكبيرة', who: 'أب وأبناؤه وأحفاده' },
   { id: 'extended', name: 'العائلة الممتدة', who: 'جد وأبناؤه وأحفاده' },
   { id: 'tribe', name: 'القبيلة', who: 'نسب ممتد لعدة أجداد' },
 ];
@@ -100,7 +101,7 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
   const [family, setFamily] = useState('');
   const [founder, setFounder] = useState('');
   const [ancestors, setAncestors] = useState<string[]>(['']);
-  const [plan, setPlan] = useState<PlanId>('extended');
+  const [plan, setPlan] = useState<PlanId>('family');
   const [done, setDone] = useState(false);
   const [imported, setImported] = useState<Imported | null>(null);
   const [planted, setPlanted] = useState<string>();
@@ -134,7 +135,7 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
     if (count > cap) {
       setPlanting(false);
       setPlantError(
-        `كل شجرة تبدأ بباقة "العائلة" (حتى ${num(cap)} فرد) إلى أن تتفعل الباقة اللي اخترتها، وملفك فيه ${num(count)}. ازرعها الآن بدون الملف أو بملف أصغر، وتكمّل الأسماء بعد تفعيل الباقة.`,
+        `كل شجرة تبدأ بالباقة المجانية "العائلة" (حتى ${num(cap)} فرد) إلى أن تتفعل الباقة اللي اخترتها، وملفك فيه ${num(count)}. ازرعها الآن بدون الملف أو بملف أصغر، وتكمّل الأسماء بعد تفعيل الباقة.`,
       );
       return;
     }
@@ -437,8 +438,10 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
                         <span className="text-title font-bold text-forest">{p.name}</span>
                         <span className="text-body text-muted">{p.who}</span>
                         <span className="text-caption text-ink-soft">
-                          حتى {num(limits.maxPersons)} فرد · {num(limits.maxReviewers)}{' '}
-                          {limits.maxReviewers === 1 ? 'مدقق مساعد' : 'مدققين مساعدين'}
+                          حتى {num(limits.maxPersons)} فرد ·{' '}
+                          {limits.maxReviewers === 0
+                            ? 'مجانًا، والمالك يراجع بنفسه'
+                            : `${num(limits.maxReviewers)} ${limits.maxReviewers === 1 ? 'مدقق مساعد' : 'مدققين مساعدين'}`}
                         </span>
                       </span>
                       <span
@@ -453,7 +456,10 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
                   );
                 })}
               </div>
-              <p className="text-caption text-muted">السعر يُعلن عند الإطلاق.</p>
+              <p className="text-caption text-muted">
+                &quot;العائلة&quot; مجانية بلا مدة. الباقات الأكبر تشترك فيها من صفحة الباقة متى كبرت
+                الشجرة.
+              </p>
             </>
           ) : null}
 
