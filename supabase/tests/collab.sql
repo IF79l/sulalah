@@ -52,6 +52,8 @@ grant all on tests.vars to anon, authenticated;
 insert into auth.users (id) select tests.id(n) from unnest(array['amal', 'badr', 'chadi', 'dana', 'eid']) n;
 update public.profiles set first_name = 'أمل', father_name = 'سعد' where id = tests.id('amal');
 update public.profiles set first_name = 'بدر' where id = tests.id('badr');
+-- The free plan takes no assistant reviewers; these tests give it one seat to try the limit.
+update public.plans set max_reviewers = 1 where id = 'family';
 
 set role authenticated;
 select tests.as_user('amal');
@@ -103,7 +105,7 @@ select tests.ok((select problem from public.invite_preview('tok-r2')) = 'full',
 reset role;
 set role authenticated;
 select tests.as_user('dana');
-select tests.fails($$ select public.accept_invite('tok-r2') $$, 'the family plan holds one reviewer', 'reviewer limit');
+select tests.fails($$ select public.accept_invite('tok-r2') $$, 'a plan with one seat holds one reviewer', 'reviewer limit');
 select tests.ok(public.accept_invite('tok-once')::text = tests.v('tree'), 'a one-use link works once');
 select tests.ok(public.accept_invite('tok-once')::text = tests.v('tree'),
   'a member opening a used link again still lands in the tree');

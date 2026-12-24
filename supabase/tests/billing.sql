@@ -48,7 +48,7 @@ insert into tests.vars values ('btree', public.create_tree()::text);
 -- ---------- Plans ----------
 
 set role anon;
-select tests.ok((select count(*) from public.plans) = 3, 'anyone sees the plans');
+select tests.ok((select count(*) from public.plans) = 4, 'anyone sees the plans');
 select tests.ok((select price_monthly_halalas from public.plans where id = 'family') is null,
   'plans ship without prices');
 select tests.fails($$ update public.plans set price_monthly_halalas = 100 $$,
@@ -124,12 +124,16 @@ select tests.as_id('00000000-0000-4000-8000-0000000000e1');
 select tests.fails(format($$ select public.billing_schedule_change(%L, 'tribe', 'monthly') $$, v),
   'an upgrade is paid, never scheduled', 'not a downgrade') from tests.vars where k = 'btree';
 select tests.fails(format($$ select public.billing_schedule_change(%L, 'family', 'monthly') $$, v),
+  'the free plan is never scheduled', 'not on sale') from tests.vars where k = 'btree';
+select tests.fails(format($$ select public.billing_schedule_change(%L, 'large', 'monthly') $$, v),
   'a plan without a price cannot be scheduled', 'not on sale') from tests.vars where k = 'btree';
 reset role;
-update public.plans set price_monthly_halalas = 1900 where id = 'family';
+select tests.fails($$ update public.plans set price_monthly_halalas = 1900 where id = 'family' $$,
+  'the free plan never takes a price');
+update public.plans set price_monthly_halalas = 2000 where id = 'large';
 set role authenticated;
-select public.billing_schedule_change(v::uuid, 'family', 'monthly') from tests.vars where k = 'btree';
-select tests.ok((select scheduled_plan from public.subscriptions) = 'family', 'a downgrade waits for renewal');
+select public.billing_schedule_change(v::uuid, 'large', 'monthly') from tests.vars where k = 'btree';
+select tests.ok((select scheduled_plan from public.subscriptions) = 'large', 'a downgrade waits for renewal');
 select public.billing_cancel(v::uuid) from tests.vars where k = 'btree';
 select tests.ok((select cancel_at_period_end and scheduled_plan is null from public.subscriptions),
   'canceling stops renewal and drops a waiting downgrade');

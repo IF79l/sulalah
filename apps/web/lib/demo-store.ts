@@ -596,6 +596,7 @@ export const planLimits = (s: DemoState) => s.limits ?? defaultPlanLimits[s.plan
 
 export const planName: Record<PlanId, string> = {
   family: 'العائلة',
+  large: 'العائلة الكبيرة',
   extended: 'العائلة الممتدة',
   tribe: 'القبيلة',
 };

@@ -10,7 +10,7 @@ const body = z.discriminatedUnion('action', [
   z.object({ action: z.literal('unschedule') }),
   z.object({
     action: z.literal('schedule'),
-    plan: z.enum(planIds as ['family', 'extended', 'tribe']),
+    plan: z.enum(planIds as ['family', 'large', 'extended', 'tribe']),
     cycle: z.enum(['monthly', 'annual']),
   }),
 ]);

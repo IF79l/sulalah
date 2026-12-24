@@ -13,7 +13,7 @@ import {
   planIds,
   quote,
   splitVat,
-  testPlanPrices,
+  launchPlanPrices,
   type BillingCycle,
   type PlanId,
   type PlanOffer,
@@ -46,7 +46,7 @@ interface DemoBilling {
 }
 
 export const demoOffers = (): PlanOffer[] =>
-  planIds.map((id) => ({ id, limits: defaultPlanLimits[id], prices: testPlanPrices[id] }));
+  planIds.map((id) => ({ id, limits: defaultPlanLimits[id], prices: launchPlanPrices[id] }));
 
 const day = 86_400_000;
 
@@ -71,7 +71,7 @@ function seed(): DemoBilling {
       provider: 'sandbox',
       periodStart: start.toISOString(),
       periodEnd: end.toISOString(),
-      periodValue: testPlanPrices.extended.monthly,
+      periodValue: launchPlanPrices.extended.monthly!,
       cancelAtPeriodEnd: false,
       scheduledPlan: null,
       scheduledCycle: null,
@@ -83,7 +83,7 @@ function seed(): DemoBilling {
         id: 'demo-inv-1',
         number: invoiceNumber(year, 1),
         issuedAt: start.toISOString(),
-        ...pick(splitVat(testPlanPrices.extended.monthly, 0)),
+        ...pick(splitVat(launchPlanPrices.extended.monthly!, 0)),
         plan: 'extended',
         cycle: 'monthly',
         periodStart: start.toISOString(),

@@ -3,7 +3,7 @@
  * Regenerate with `pnpm db:types` after changing a migration.
  */
 export type TreeRole = 'owner' | 'reviewer' | 'contributor';
-export type PlanCode = 'family' | 'extended' | 'tribe';
+export type PlanCode = 'family' | 'large' | 'extended' | 'tribe';
 export type InviteKind = 'contribute' | 'review' | 'view';
 /** Why a link no longer works. */
 export type InviteProblem = 'stopped' | 'expired' | 'used-up' | 'full';
