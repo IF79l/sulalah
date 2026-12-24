@@ -34,7 +34,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: postgres
       POSTGRES_DB: postgres
-      JWT_EXP: ${JWT_EXPIRY:-3600}
+      JWT_EXP: ${JWT_EXPIRY:-600}
     volumes:
       - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
       - ./db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
@@ -68,7 +68,7 @@ services:
       GOTRUE_JWT_ADMIN_ROLES: service_role
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
-      GOTRUE_JWT_EXP: ${JWT_EXPIRY:-3600}
+      GOTRUE_JWT_EXP: ${JWT_EXPIRY:-600}
       GOTRUE_JWT_SECRET: ${JWT_SECRET}
       GOTRUE_JWT_ISSUER: https://${API_DOMAIN}/auth/v1
       # Phone only, as on staging: no email sign in, no anonymous users.
@@ -87,6 +87,11 @@ services:
       GOTRUE_RATE_LIMIT_OTP: ${OTP_PER_5MIN:-30}
       # The app refreshes sign-ins from its own address for everyone, so this one stays high.
       GOTRUE_RATE_LIMIT_TOKEN_REFRESH: ${REFRESH_PER_5MIN:-5000}
+      # A page load refreshes from several requests at once with the same refresh token. Without a
+      # grace window the second one counts as reuse and Auth signs the person out, as Supabase's own
+      # service does not (its default is 10 seconds).
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: 'true'
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: 10
       # The code goes out through the app (WhatsApp first, then SMS): apps/web/app/api/auth/sms-hook.
       # Auth accepts only https here; the name resolves to Caddy on the private network, so the
       # call never leaves the server.
@@ -113,7 +118,7 @@ services:
       PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
       PGRST_DB_ANON_ROLE: anon
       PGRST_JWT_SECRET: ${JWT_SECRET}
-      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY:-3600}
+      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY:-600}
       PGRST_ADMIN_SERVER_PORT: 3001
       PGRST_ADMIN_SERVER_HOST: localhost
     healthcheck:

@@ -31,7 +31,8 @@ ACME_EMAIL=$ACME_EMAIL
 
 POSTGRES_PASSWORD=$(rand 40)
 JWT_SECRET=$JWT_SECRET
-JWT_EXPIRY=3600
+# Sign-in tokens last 10 minutes and renew on their own; a signed out token dies with it.
+JWT_EXPIRY=600
 ANON_KEY=$(jwt anon "$JWT_SECRET")
 SERVICE_ROLE_KEY=$(jwt service_role "$JWT_SECRET")
 CRON_SECRET=$(rand 40)
