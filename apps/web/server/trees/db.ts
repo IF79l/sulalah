@@ -87,7 +87,9 @@ export async function signedIn(req: Request) {
   const db = bearer
     ? createClient<Database>(supabaseUrl, supabaseKey, {
         auth: { persistSession: false, autoRefreshToken: false },
-        global: { headers: { authorization: `Bearer ${bearer}` } },
+        // Capitalised, as supabase-js spells it: a second, lower-case copy joins the two into one
+        // invalid value and every call made with a token (scripts, the staging seed) is refused.
+        global: { headers: { Authorization: `Bearer ${bearer}` } },
       })
     : await createSupabaseServerClient();
   const {
