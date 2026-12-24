@@ -80,6 +80,13 @@ services:
       GOTRUE_SMS_OTP_LENGTH: 6
       GOTRUE_SMS_MAX_FREQUENCY: 60s
       GOTRUE_RATE_LIMIT_SMS_SENT: ${SMS_PER_HOUR:-60}
+      # Without this header Auth does no per-address limiting at all: wrong login codes could be
+      # tried without end. Caddy sets it to the caller's own address and drops any sent from outside.
+      GOTRUE_RATE_LIMIT_HEADER: X-Forwarded-For
+      GOTRUE_RATE_LIMIT_VERIFY: ${VERIFY_PER_5MIN:-30}
+      GOTRUE_RATE_LIMIT_OTP: ${OTP_PER_5MIN:-30}
+      # The app refreshes sign-ins from its own address for everyone, so this one stays high.
+      GOTRUE_RATE_LIMIT_TOKEN_REFRESH: ${REFRESH_PER_5MIN:-5000}
       # The code goes out through the app (WhatsApp first, then SMS): apps/web/app/api/auth/sms-hook.
       # Auth accepts only https here; the name resolves to Caddy on the private network, so the
       # call never leaves the server.
