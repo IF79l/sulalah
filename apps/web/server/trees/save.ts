@@ -143,3 +143,29 @@ export async function saveChecked(
   }
   return { ok: true, version: version as number };
 }
+
+/**
+ * Removes the tree's older saved versions, keeping the latest and the one before it (a device
+ * that loaded just before a save still finds it). Every member can read the tree folder, so
+ * without this a person deleted from the tree, or a privacy change, would stay readable in
+ * every earlier version. The nightly backup keeps its own copies for restoring.
+ */
+export async function pruneOldVersions(treeId: string, latest: number) {
+  const db = asServer();
+  const folder = `${treeId}/tree`;
+  const old: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await db.storage.from(TREE_BUCKET).list(folder, { limit: 1000, offset });
+    if (error) throw error;
+    for (const f of data) {
+      const n = Number(f.name.match(/^v(\d+)\.json$/)?.[1] ?? NaN);
+      if (n < latest - 1) old.push(`${folder}/${f.name}`);
+    }
+    if (data.length < 1000) break;
+  }
+  for (let i = 0; i < old.length; i += 100) {
+    const { error } = await db.storage.from(TREE_BUCKET).remove(old.slice(i, i + 100));
+    if (error) throw error;
+  }
+  return old.length;
+}
