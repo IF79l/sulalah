@@ -56,9 +56,14 @@ export function LiveTrees({ me, memberships }: { me: string; memberships: Member
         };
         try {
           const key = await treeKey(m.treeId);
-          if (!key) return { ...base, note: 'ما حُفظت بعد.' };
+          // A tree that cannot open has nothing saved to date, so its card says when it was planted.
+          const planted = `زُرعت ${since(m.updatedAt)}`;
+          const fix = m.role === 'owner' ? ' افتحها لتحذفها.' : '';
+          if (!key)
+            return { ...base, note: `شجرة تجريبية قديمة ما تنفتح.${fix}`, activity: planted };
           const loaded = await loadTreeFile(m.treeId, key);
-          if (!loaded) return { ...base, note: 'ما حُفظت بعد.' };
+          if (!loaded)
+            return { ...base, note: `انقطع الحفظ وقت إنشائها.${fix}`, activity: planted };
           const { tree, people, submissions } = loaded.file;
           const root = people.find((p) => p.id === tree.rootId);
           const approved = people.filter((p) => p.status === 'approved');

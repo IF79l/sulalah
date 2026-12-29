@@ -4,6 +4,7 @@ import { LivingTree } from '@sulalah/tree-svg';
 import { demoAncestors, demoFamily, demoUnions, type LineagePerson } from '@sulalah/tree-engine';
 import { Icon, cn } from '@sulalah/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { peopleCount } from '@/lib/counts';
 
 const ROOT = 'mohammed';
 const firstBranches = new Set(
@@ -102,7 +103,7 @@ export function GrowthStory() {
               {captions[stage]}
             </span>
             <span className={cn('tabular-nums', pending ? 'text-pending' : 'text-muted')}>
-              {pending ? `${pending} بانتظار الاعتماد` : people.length > 10 ? `${people.length} فردًا` : `${people.length} أفراد`}
+              {pending ? `${pending} بانتظار الاعتماد` : peopleCount(people.length)}
             </span>
           </figcaption>
         </figure>

@@ -12,6 +12,11 @@ describe('what people type', () => {
     expect(nameProblem('   ')).toBe('اكتب الاسم');
     expect(nameProblem('ا'.repeat(61))).not.toBeNull();
     expect(nameProblem('نورة')).toBeNull();
+    expect(nameProblem('عبدالرحمن بن سعد')).toBeNull();
+    expect(nameProblem("أم عبدالله")).toBeNull();
+    expect(nameProblem('١٢٣')).not.toBeNull();
+    expect(nameProblem('محمد 2')).not.toBeNull();
+    expect(nameProblem('<img src=x>')).not.toBeNull();
   });
 
   it('catches years that cannot be right', () => {

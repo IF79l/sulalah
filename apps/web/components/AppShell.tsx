@@ -22,6 +22,7 @@ import {
   useDemo,
   type DemoState,
 } from '@/lib/demo-store';
+import { generationsCount, peopleCount } from '@/lib/counts';
 
 /** What a page needs: a permission, or just being signed in (not a visitor on a link). */
 export type Need = ActionType | 'member';
@@ -288,9 +289,9 @@ function TreeCard() {
         {s.tree.title}
       </span>
       <span className="relative mt-1 flex justify-center gap-3 text-caption text-on-forest-soft">
-        <span>{num(count)} فردًا</span>
+        <span>{peopleCount(count)}</span>
         <span aria-hidden="true">·</span>
-        <span>{num(generations(s.people, s.tree.rootId))} أجيال</span>
+        <span>{generationsCount(generations(s.people, s.tree.rootId))}</span>
       </span>
     </Link>
   );

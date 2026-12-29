@@ -18,6 +18,7 @@ import {
 } from '@sulalah/ui';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { generationsCount, peopleCount } from '@/lib/counts';
 
 export interface TreeExplorerProps {
   people: LineagePerson[];
@@ -233,7 +234,7 @@ export function TreeExplorer({
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-title font-bold text-forest">{title}</h1>
             <span className="hidden rounded-full bg-surface px-2 py-0.5 text-caption whitespace-nowrap text-muted md:inline">
-              {num(generations)} أجيال · {num(lineagePeople.length)} فردًا
+              {generationsCount(generations)} · {peopleCount(lineagePeople.length)}
             </span>
           </div>
         </div>

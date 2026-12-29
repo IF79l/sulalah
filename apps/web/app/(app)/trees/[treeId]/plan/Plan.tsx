@@ -31,6 +31,7 @@ import {
 } from '@/lib/billing/format';
 import type { BillingView, ChangeAction } from '@/lib/billing/types';
 import { num, planName, useDemo } from '@/lib/demo-store';
+import { peopleCount } from '@/lib/counts';
 
 function Meter({ label, used, limit }: { label: string; used: number; limit: number }) {
   const pct = Math.min(100, (used / limit) * 100);
@@ -207,7 +208,7 @@ export function Plan() {
 
         {pct >= 1 ? (
           <Notice tone="danger" icon="block">
-            وصلت شجرتك إلى {num(limits.maxPersons)} فردًا. الإضافات الجديدة متوقفة حتى الترقية،
+            وصلت شجرتك إلى {peopleCount(limits.maxPersons)}. الإضافات الجديدة متوقفة حتى الترقية،
             والشجرة نفسها محفوظة.
           </Notice>
         ) : pct >= 0.9 ? (
@@ -479,7 +480,7 @@ function PlanCard({
         <PlanArt plan={id} />
       </div>
       <p className="text-body text-ink-soft">
-        حتى <strong className="text-forest">{num(offer.limits.maxPersons)}</strong> فردًا، و
+        حتى <strong className="text-forest">{peopleCount(offer.limits.maxPersons)}</strong>، و
         {offer.limits.maxReviewers === 0
           ? 'المالك يراجع بنفسه'
           : `${num(offer.limits.maxReviewers)} ${offer.limits.maxReviewers === 1 ? 'مدقق مساعد' : 'مدققين مساعدين'}`}
@@ -487,7 +488,7 @@ function PlanCard({
       {free ? (
         <p className="grid gap-1">
           <span className="text-h2 font-bold text-forest">مجانًا</span>
-          <span className="text-caption text-muted">بلا مدة، لأي شجرة حتى {num(offer.limits.maxPersons)} فردًا</span>
+          <span className="text-caption text-muted">بلا مدة، لأي شجرة حتى {peopleCount(offer.limits.maxPersons)}</span>
         </p>
       ) : price === null ? (
         <p className="text-caption text-muted">السعر يُعلن عند الإطلاق</p>

@@ -33,7 +33,7 @@ const wholeTree: SaveContext = { ...reviewer, scope: [] };
 
 const person = (id: string, fatherId: string | null, over: Partial<TreeFilePerson> = {}): TreeFilePerson => ({
   id,
-  name: `اسم ${id}`,
+  name: `اسم ${id.replace(/\d/g, (d) => 'أبتثجحخدذر'[Number(d)]!)}`,
   gender: 'male',
   fatherId,
   status: 'approved',

@@ -108,7 +108,7 @@ export function AddPersonSheet({
         <span className="flex min-w-0 items-center gap-2 text-body font-semibold text-forest">
           <Icon name={editing ? 'edit' : 'person_add'} className="text-olive" />
           <span className="truncate">
-            {editing ? `تعديل ${editing.name}` : `إضافة ${rel} لـ ${father.name}`}
+            {editing ? `تعديل ${editing.name}` : `إضافة ${rel} لـ${father.name}`}
           </span>
         </span>
         <IconButton label="إغلاق" className="size-8" onClick={onClose}>
@@ -163,7 +163,7 @@ export function AddPersonSheet({
             )}
           >
             <Icon name="warning" className="mt-0.5" />
-            يوجد {rel} باسم {duplicate.name} مسجّل لـ {father.name}.{' '}
+            يوجد {rel} باسم {duplicate.name} مسجّل لـ{father.name}.{' '}
             {warned ? 'اضغط مرة ثانية إذا متأكد إنه شخص آخر.' : ''}
           </p>
         ) : null}
