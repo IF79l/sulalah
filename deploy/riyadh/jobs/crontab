@@ -1,0 +1,5 @@
+# Times are UTC, as Vercel ran them (06:00 and 07:00 Riyadh time).
+0 3 * * * curl -fsS -m 300 -H "Authorization: Bearer $CRON_SECRET" http://web:3000/api/cron/billing > /proc/1/fd/1 2>&1
+0 4 * * * curl -fsS -m 300 -H "Authorization: Bearer $CRON_SECRET" http://web:3000/api/cron/whatsapp > /proc/1/fd/1 2>&1
+# Backup at 23:30 UTC (02:30 Riyadh), when the site is quietest.
+30 23 * * * /usr/local/bin/backup.sh > /proc/1/fd/1 2>&1

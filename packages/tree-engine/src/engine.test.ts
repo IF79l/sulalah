@@ -25,9 +25,9 @@ describe('lineage', () => {
   it('builds the paternal tree from the root', () => {
     const lineage = buildLineage(demoFamily, 'mohammed');
     expect(lineage.root.children.map((c) => c.person.id)).toEqual([
-      'abdullah',
-      'daifallah',
       'matrouk',
+      'daifallah',
+      'abdullah',
     ]);
     expect(lineage.root.weight).toBe(demoFamily.length);
     expect(pathTo(lineage, 'salem').map((n) => n.person.name)).toEqual([
@@ -113,6 +113,13 @@ describe('2D layout', () => {
 
   it('keeps the canopy above the trunk', () => {
     for (const m of layout.marks) if (m.kind !== 'root') expect(m.position[1]).toBeLessThan(0);
+  });
+
+  it('puts the eldest son on the right, as Arabic reads', () => {
+    // matrouk, daifallah, abdullah are entered eldest first.
+    const x = (id: string) => layout.markById.get(id)!.position[0];
+    expect(x('matrouk')).toBeGreaterThan(x('daifallah'));
+    expect(x('daifallah')).toBeGreaterThan(x('abdullah'));
   });
 
   it('is deterministic', () => {

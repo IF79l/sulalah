@@ -1,0 +1,10 @@
+**/node_modules
+**/.next
+**/.turbo
+**/.env*
+!.env.example
+.git
+legacy
+deploy/riyadh/.env
+deploy/riyadh/data
+deploy/riyadh/backups
