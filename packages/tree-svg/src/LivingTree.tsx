@@ -3,12 +3,14 @@ import {
   boxOf,
   branchOutline,
   buildLineage,
+  easeInOutCubic,
   layoutTree2D,
   pathTo,
   seededRandom,
   viewForBox,
   type Box,
   type Branch2D,
+  type Lineage,
   type LineagePerson,
   type LineageUnion,
   type PersonMark,
@@ -35,12 +37,23 @@ export interface LivingTreeProps {
   fitSignal?: number;
   /** Bumped by the host's zoom buttons; factor < 1 zooms in. */
   zoomSignal?: { n: number; factor: number };
+  /** What the host covers right now (a card, a sheet), read each time the camera flies. */
+  cover?: () => Cover;
+  /** Draw it grown, with no first sprouting (print, thumbnails). */
+  still?: boolean;
   className?: string;
 }
 
 const LEAF_L = 80;
 const LEAF_W = 52;
+/** A new person's branch growing out and their leaf unfolding. */
 const GROW_MS = 1300;
+/** Each branch in the first sprouting, quicker, since many grow at once. */
+const SPROUT_MS = 900;
+/** The crown re-arranging round a change. */
+const MORPH_MS = 900;
+/** How long a newcomer keeps its welcoming glow after it has grown. */
+const NEW_GLOW_MS = 2200;
 
 /**
  * The family tree as a living poster: the root ancestor is the trunk with his forefathers
@@ -65,11 +78,12 @@ function LivingTreeScene({
   onSelect,
   fitSignal = 0,
   zoomSignal,
+  cover,
+  still = false,
   className,
 }: LivingTreeProps) {
   const lineage = useMemo(() => buildLineage(people, rootId, unions), [people, rootId, unions]);
   const layout = useMemo(() => layoutTree2D(lineage), [lineage]);
-  const filler = useMemo(() => fillerLeaves(layout), [layout]);
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.name])), [people]);
   const titleY = layout.box.minY - 60;
   const fullBox: Box = title
@@ -80,45 +94,118 @@ function LivingTreeScene({
   const aspect = cam.size.w / cam.size.h;
   const pxPerUnit = cam.size.w / cam.view.width;
 
-  // Growth: anyone not seen before grows in from their father's branch.
+  // One clock drives every motion: the first sprouting, a new branch growing, and the crown
+  // making room for it. It runs only while something moves.
+  const [now, setNow] = useState(() => performance.now());
+  const busyUntil = useRef(0);
+  const frame = useRef(0);
+  const run = (until: number) => {
+    busyUntil.current = Math.max(busyUntil.current, until);
+    if (frame.current) return;
+    const tick = (t: number) => {
+      setNow(t);
+      frame.current = t < busyUntil.current ? requestAnimationFrame(tick) : 0;
+    };
+    frame.current = requestAnimationFrame(tick);
+  };
+  useEffect(() => {
+    // Remounting (React's dev double-run included) resumes any motion still due.
+    if (busyUntil.current > performance.now()) run(0);
+    return () => {
+      cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // When the family changes, everyone already on the tree glides to their new place instead of
+  // jumping: the crown widens, neighbours step aside, and a leaf that becomes a father thickens
+  // into a branch. `shown` is what is on screen now, so a change mid-glide carries on smoothly.
+  const shown = useRef<TreeLayout2D | null>(null);
+  const last = useRef<TreeLayout2D | null>(null);
+  const morph = useRef<{ from: Geometry; start: number } | null>(null);
+  if (last.current !== layout) {
+    if (last.current && shown.current && !prefersReducedMotion())
+      morph.current = { from: geometryOf(shown.current), start: performance.now() };
+    last.current = layout;
+  }
+  const m = morph.current;
+  const e = m ? easeInOutCubic(Math.max(0, Math.min(1, (now - m.start) / MORPH_MS))) : 1;
+  const blend = useMemo(
+    () =>
+      m && e < 1
+        ? mixLayouts(m.from, layout, e)
+        : { layout, ghosts: [], becameFork: new Set<string>() },
+    [m, e, layout],
+  );
+  const scene = blend.layout;
+  shown.current = scene;
+  useEffect(() => {
+    if (morph.current) run(morph.current.start + MORPH_MS + 30);
+  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Growth: each person has a moment they sprout; before it they are not drawn, then their wood
+  // grows out of their father's branch, their leaf unfolds and their name fades in.
+  // The first time a tree opens in a visit it sprouts from the ground, generation by generation.
+  // Decided before the first paint, so the grown tree never flashes up first.
+  const sproutKey = `lt-sprouted:${rootId}:${title ?? ''}`;
+  const [first] = useState(() => {
+    try {
+      if (still || prefersReducedMotion() || sessionStorage.getItem(sproutKey) === '1') return null;
+    } catch {
+      return null;
+    }
+    return sproutPlan(lineage, performance.now() + 250);
+  });
+  const [born, setBorn] = useState(() => first?.times ?? new Map<string, number>());
+  const [intro, setIntro] = useState(!!first);
   const known = useRef<Set<string> | null>(null);
-  const [born, setBorn] = useState(new Map<string, number>());
-  const [now, setNow] = useState(0);
   useEffect(() => {
     if (!known.current) {
       known.current = new Set(people.map((p) => p.id));
+      try {
+        sessionStorage.setItem(sproutKey, '1');
+      } catch {}
+      if (first) run(first.end + 50);
       return;
     }
     const fresh = people.filter((p) => !known.current!.has(p.id));
     if (fresh.length === 0) return;
     fresh.forEach((p) => known.current!.add(p.id));
-    const t = performance.now();
-    setBorn((prev) => new Map([...prev, ...fresh.map((p) => [p.id, t] as const)]));
+    // Let the crown make room first, then sprout, a little apart when several arrive together.
+    const t = performance.now() + (prefersReducedMotion() ? 0 : MORPH_MS * 0.45);
+    setBorn((prev) => new Map([...prev, ...fresh.map((p, i) => [p.id, t + i * 140] as const)]));
+    run(t + fresh.length * 140 + GROW_MS + NEW_GLOW_MS);
     const father = fresh[0]?.fatherId;
-    if (father && layout.markById.has(father)) cam.fly(shotFor(layout, fullBox, father, aspect));
+    if (father && layout.markById.has(father))
+      cam.fly(shotFor(layout, fullBox, father, cam.size, cover?.()));
   }, [people]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (born.size === 0) return;
-    let raf = 0;
-    const tick = (t: number) => {
-      setNow(t);
-      const growing = [...born.values()].some((b) => t - b < GROW_MS + 600);
-      if (growing) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [born]);
   const growth = (id: string) => {
     const b = born.get(id);
     if (b === undefined) return 1;
-    return Math.max(0, Math.min(1, (now - b) / GROW_MS));
+    return Math.max(0, Math.min(1, (now - b) / (intro ? SPROUT_MS : GROW_MS)));
   };
+  useEffect(() => {
+    if (intro && first && now >= first.end) {
+      setIntro(false);
+      setBorn(new Map());
+    }
+  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isNew = (id: string) => {
+    const b = born.get(id);
+    return !intro && b !== undefined && now - b < GROW_MS + NEW_GLOW_MS;
+  };
+  const skipIntro = () => {
+    if (!intro) return;
+    setIntro(false);
+    setBorn(new Map());
+  };
+  const filler = useMemo(() => fillerLeaves(scene), [scene]);
 
   // Camera follows the selection; a leaf gets a close-up, a branch gets its whole family.
   useEffect(() => {
     if (cam.size.w <= 1) return;
-    cam.fly(shotFor(layout, fullBox, selectedId, aspect));
+    cam.fly(shotFor(layout, fullBox, selectedId, cam.size, cover?.()));
   }, [selectedId, fitSignal, cam.size.w > 1]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -142,8 +229,12 @@ function LivingTreeScene({
   const visible = cullBox(v, h);
   const showLeafNames = LEAF_W * pxPerUnit > 17;
   const showForkNames = pxPerUnit > 0.14;
-  const trunk = layout.branches[0]!;
-  const root = layout.marks[0]!;
+  const trunk = scene.branches[0]!;
+  const root = scene.marks[0]!;
+  const trunkGrow = growth(rootId);
+  const rootShown = Math.max(0, Math.min(1, (trunkGrow - 0.7) / 0.3));
+  // Everything that is not a person (crown glow, title) arrives with the first branches.
+  const settled = intro ? Math.max(0, Math.min(1, (trunkGrow - 0.5) / 0.5)) : 1;
 
   return (
     <div
@@ -164,73 +255,94 @@ function LivingTreeScene({
         role="tree"
         aria-label="شجرة العائلة"
         onClick={() => select(null)}
+        onPointerDownCapture={skipIntro}
         {...cam.handlers}
       >
         <Defs />
         <ellipse
-          cx={layout.canopy.center[0]}
-          cy={layout.canopy.center[1]}
-          rx={layout.canopy.rx * 1.08}
-          ry={layout.canopy.ry * 1.06}
+          cx={scene.canopy.center[0]}
+          cy={scene.canopy.center[1]}
+          rx={scene.canopy.rx * 1.08}
+          ry={scene.canopy.ry * 1.06}
           fill="url(#lt-crown)"
+          opacity={settled}
           pointerEvents="none"
           aria-hidden="true"
         />
         <Ground width={layout.canopy.rx * 1.1} />
-        <Trunk trunk={trunk} />
+        <Trunk trunk={trunk} progress={trunkGrow} />
 
-        {layout.branches
+        {scene.branches
           .filter((b) => b.kind === 'limb' && inView(visible, b.curve[3], b.curve[0]))
           .sort((a, b) => b.widthStart - a.widthStart)
-          .map((b) => (
-            <path
-              key={b.personId}
-              d={branchOutline(b, growth(b.personId), 22)}
-              fill={b.status === 'proposed' ? 'url(#lt-sprout-wood)' : T.bark}
-              className={onPath.has(b.personId) ? 'lt-wood lt-on-path' : 'lt-wood'}
-              onClick={(e) => {
-                e.stopPropagation();
-                select(b.personId);
-              }}
-            />
-          ))}
-        <ellipse
-          cx={layout.trunkTop[0]}
-          cy={layout.trunkTop[1] + 10}
-          rx={trunk.widthEnd * 0.52}
-          ry={trunk.widthEnd * 0.3}
-          fill={T.bark}
-          aria-hidden="true"
-        />
+          .map((b) => {
+            const g = growth(b.personId);
+            if (g <= 0) return null;
+            return (
+              <path
+                key={b.personId}
+                d={branchOutline(b, easeOutCubic(g), 22)}
+                fill={b.status === 'proposed' ? 'url(#lt-sprout-wood)' : T.bark}
+                className={onPath.has(b.personId) ? 'lt-wood lt-on-path' : 'lt-wood'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  select(b.personId);
+                }}
+              />
+            );
+          })}
+        {trunkGrow >= 1 && (
+          <ellipse
+            cx={scene.trunkTop[0]}
+            cy={scene.trunkTop[1] + 10}
+            rx={trunk.widthEnd * 0.52}
+            ry={trunk.widthEnd * 0.3}
+            fill={T.bark}
+            aria-hidden="true"
+          />
+        )}
 
-        {layout.branches
+        {scene.branches
           .filter((b) => b.kind === 'twig' && inView(visible, b.curve[3]))
           .map((b) => (
-            <Twig key={b.personId} branch={b} progress={growth(b.personId)} />
+            <Twig key={b.personId} branch={b} progress={easeOutCubic(growth(b.personId))} />
           ))}
 
-        <Filler leaves={filler} visible={visible} />
+        <Filler leaves={filler} visible={visible} shown={(id) => growth(id) > 0.85} />
 
-        {layout.marks
+        {blend.ghosts
+          .filter((g) => inView(visible, g.mark.position))
+          .map((g) => (
+            <g key={`ghost-${g.mark.personId}`} pointerEvents="none" aria-hidden="true">
+              <Leaf mark={g.mark} grow={g.fade} selected={false} showName={false} onSelect={noop} />
+            </g>
+          ))}
+
+        {scene.marks
           .filter((m) => m.kind === 'leaf' && inView(visible, m.position))
           .map((m) => (
             <Leaf
               key={m.personId}
               mark={m}
-              grow={Math.max(0, (growth(m.personId) - 0.55) / 0.45)}
+              grow={Math.max(0, (growth(m.personId) - 0.5) / 0.5)}
+              fresh={isNew(m.personId)}
               selected={m.personId === selectedId}
               showName={showLeafNames}
               onSelect={select}
             />
           ))}
 
-        {layout.marks
+        {scene.marks
           .filter((m) => m.kind === 'fork' && inView(visible, m.position))
           .map((m) => (
             <Medallion
               key={m.personId}
               mark={m}
-              grow={growth(m.personId)}
+              grow={Math.min(
+                Math.max(0, (growth(m.personId) - 0.6) / 0.4),
+                blend.becameFork.has(m.personId) ? e : 1,
+              )}
+              fresh={isNew(m.personId)}
               selected={m.personId === selectedId}
               onPath={onPath.has(m.personId)}
               showName={showForkNames || onPath.has(m.personId)}
@@ -239,16 +351,18 @@ function LivingTreeScene({
             />
           ))}
 
-        <TrunkLineage
-          mark={root}
-          ancestors={ancestors}
-          selected={selectedId === rootId}
-          onSelect={select}
-          spouseNames={root.spouseIds.map((id) => names.get(id) ?? '')}
-        />
+        <g opacity={rootShown}>
+          <TrunkLineage
+            mark={root}
+            ancestors={ancestors}
+            selected={selectedId === rootId}
+            onSelect={select}
+            spouseNames={root.spouseIds.map((id) => names.get(id) ?? '')}
+          />
+        </g>
 
         {title && (
-          <g className="lt-title" aria-hidden="true">
+          <g className="lt-title" aria-hidden="true" opacity={settled}>
             <text x={0} y={titleY}>
               {title}
             </text>
@@ -264,31 +378,57 @@ function LivingTreeScene({
   );
 }
 
-function shotFor(layout: TreeLayout2D, full: Box, id: string | null, aspect: number): View {
-  const v = closeUp(layout, full, id, aspect);
-  // On wide screens a close-up is limited by height; keep enough of the crown around it.
-  return id ? { ...v, width: Math.max(v.width, 760 * Math.max(1, aspect)) } : v;
+const noop = () => {};
+
+/** Screen edges, in pixels, that the host has covered with a panel or sheet. */
+export interface Cover {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
 }
 
-function closeUp(layout: TreeLayout2D, full: Box, id: string | null, aspect: number): View {
+/**
+ * The view that frames a person in the part of the screen that is still open, so a branch
+ * tapped on a phone is not flown to behind the card that opens for it.
+ */
+function shotFor(
+  layout: TreeLayout2D,
+  full: Box,
+  id: string | null,
+  size: { w: number; h: number },
+  cover: Cover = {},
+): View {
+  const box = closeUp(layout, full, id);
+  const { top = 0, right = 0, bottom = 0, left = 0 } = cover;
+  const W = Math.max(1, size.w);
+  const H = Math.max(1, size.h);
+  // Never squeeze the open part below a usable strip, even when a sheet covers most of it.
+  const rw = Math.max(W * 0.4, W - left - right);
+  const rh = Math.max(H * 0.28, H - top - bottom);
+  const bw = box.maxX - box.minX;
+  const bh = box.maxY - box.minY;
+  let s = Math.max(bw / rw, bh / rh) * (id ? 1 : 1.02);
+  // On wide screens a close-up is limited by height; keep enough of the crown around it.
+  if (id) s = Math.max(s, (760 * Math.max(1, rw / rh)) / rw);
+  return {
+    cx: (box.minX + box.maxX) / 2 + ((right - left) / 2) * s,
+    cy: (box.minY + box.maxY) / 2 + ((bottom - top) / 2) * s,
+    width: s * W,
+  };
+}
+
+function closeUp(layout: TreeLayout2D, full: Box, id: string | null): Box {
   const mark = id ? layout.markById.get(id) : undefined;
-  if (!mark) return viewForBox(full, aspect, 1.02);
-  if (mark.kind === 'root') {
-    const [x, y] = mark.position;
-    return viewForBox({ minX: x - 260, maxX: x + 260, minY: y - 260, maxY: 60 }, aspect);
-  }
-  if (mark.kind === 'leaf') {
-    const [x, y] = mark.position;
-    return viewForBox({ minX: x - 220, maxX: x + 220, minY: y - 240, maxY: y + 200 }, aspect);
-  }
+  if (!mark) return full;
+  const [x, y] = mark.position;
+  if (mark.kind === 'root') return { minX: x - 260, maxX: x + 260, minY: y - 260, maxY: 60 };
+  if (mark.kind === 'leaf') return { minX: x - 220, maxX: x + 220, minY: y - 240, maxY: y + 200 };
   // A father's close-up: him, his children's leaves and his sons' medallions, readable at a glance.
   // The rest of his line stays in view at the edges, one tap away.
   const family = layout.branches.filter((b) => b.parentId === mark.personId).map((b) => b.curve[3]);
   const box = boxOf([mark.position, ...family]);
-  return viewForBox(
-    { minX: box.minX - 140, maxX: box.maxX + 140, minY: box.minY - 150, maxY: box.maxY + 110 },
-    aspect,
-  );
+  return { minX: box.minX - 140, maxX: box.maxX + 140, minY: box.minY - 150, maxY: box.maxY + 110 };
 }
 
 type Cull = { minX: number; maxX: number; minY: number; maxY: number };
@@ -304,12 +444,15 @@ const inView = (c: Cull, ...pts: readonly (readonly [number, number])[]) =>
 function Leaf({
   mark,
   grow,
+  fresh = false,
   selected,
   showName,
   onSelect,
 }: {
   mark: PersonMark;
   grow: number;
+  /** Just added: a soft golden glow greets it. */
+  fresh?: boolean;
   selected: boolean;
   showName: boolean;
   onSelect: (id: string) => void;
@@ -326,7 +469,7 @@ function Leaf({
   if (grow <= 0) return null;
   return (
     <g
-      className={`lt-leaf${selected ? ' lt-selected' : ''}`}
+      className={`lt-leaf${selected ? ' lt-selected' : ''}${fresh ? ' lt-fresh' : ''}`}
       role="treeitem"
       tabIndex={0}
       aria-label={mark.name}
@@ -370,6 +513,7 @@ function Leaf({
 function Medallion({
   mark,
   grow,
+  fresh = false,
   selected,
   onPath,
   showName,
@@ -378,6 +522,7 @@ function Medallion({
 }: {
   mark: PersonMark;
   grow: number;
+  fresh?: boolean;
   selected: boolean;
   onPath: boolean;
   showName: boolean;
@@ -393,13 +538,16 @@ function Medallion({
     mark.status === 'proposed' && 'lt-medal-proposed',
     selected && 'lt-selected',
     onPath && 'lt-medal-path',
+    fresh && 'lt-fresh',
   ]
     .filter(Boolean)
     .join(' ');
-  if (grow < 0.85) return null;
+  if (grow <= 0) return null;
+  const s = easeOutBack(grow);
   return (
     <g
       className={cls}
+      transform={s < 1 ? `translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})` : undefined}
       role="treeitem"
       tabIndex={0}
       aria-label={`غصن ${mark.name}`}
@@ -533,8 +681,9 @@ function Twig({ branch, progress }: { branch: Branch2D; progress: number }) {
 }
 
 /** The trunk flares into roots at the ground and narrows as it climbs into the crown. */
-function Trunk({ trunk }: { trunk: Branch2D }) {
-  const d = useMemo(() => trunkOutline(trunk), [trunk]);
+function Trunk({ trunk, progress }: { trunk: Branch2D; progress: number }) {
+  const rise = easeOutCubic(progress);
+  const d = useMemo(() => trunkOutline(trunk, rise), [trunk, rise]);
   const grooves = useMemo(() => {
     const rand = seededRandom(`bark-${trunk.personId}`);
     return [-0.3, -0.12, 0.08, 0.26].map((k) => {
@@ -567,22 +716,23 @@ function Trunk({ trunk }: { trunk: Branch2D }) {
   );
   return (
     <g aria-hidden="true">
-      {roots.map((r, i) => (
-        <path key={i} d={r} fill={T.barkDark} />
-      ))}
+      <g opacity={Math.min(1, rise * 3)}>
+        {roots.map((r, i) => (
+          <path key={i} d={r} fill={T.barkDark} />
+        ))}
+      </g>
       <path d={d} fill="url(#lt-bark)" />
-      {grooves.map((g, i) => (
-        <path key={i} d={g} className="lt-groove" />
-      ))}
+      {rise >= 1 && grooves.map((g, i) => <path key={i} d={g} className="lt-groove" />)}
     </g>
   );
 }
 
-function trunkOutline(trunk: Branch2D, samples = 26): string {
+function trunkOutline(trunk: Branch2D, progress = 1, samples = 26): string {
   const left: Vec2[] = [];
   const right: Vec2[] = [];
+  const end = Math.max(0.002, Math.min(1, progress));
   for (let i = 0; i <= samples; i++) {
-    const t = i / samples;
+    const t = (i / samples) * end;
     const p = bezierPoint(trunk.curve, t);
     const flare = 1 + 0.85 * Math.pow(Math.max(0, 1 - t / 0.16), 2);
     const w = ((trunk.widthStart + (trunk.widthEnd - trunk.widthStart) * t) * flare) / 2;
@@ -618,6 +768,8 @@ function Ground({ width }: { width: number }) {
 }
 
 interface FillerLeaf {
+  /** Whose branch it grows on; it appears once that branch has grown. */
+  of: string;
   x: number;
   y: number;
   deg: number;
@@ -640,6 +792,7 @@ function fillerLeaves(layout: TreeLayout2D): FillerLeaf[] {
       for (const side of [-1, 1]) {
         const a = heading + side * (0.32 + rand() * 0.2);
         out.push({
+          of: b.personId,
           x: x + Math.sin(a) * 18,
           y: y - Math.cos(a) * 18,
           deg: (a * 180) / Math.PI,
@@ -660,6 +813,7 @@ function fillerLeaves(layout: TreeLayout2D): FillerLeaf[] {
       const w = (b.widthStart + (b.widthEnd - b.widthStart) * t) / 2;
       const a = heading + side * (0.7 + rand() * 0.4);
       out.push({
+        of: b.personId,
         x: p[0] + Math.sin(heading + (side * Math.PI) / 2) * w,
         y: p[1] - Math.cos(heading + (side * Math.PI) / 2) * w,
         deg: (a * 180) / Math.PI,
@@ -671,11 +825,19 @@ function fillerLeaves(layout: TreeLayout2D): FillerLeaf[] {
   return out;
 }
 
-const Filler = memo(function Filler({ leaves, visible }: { leaves: FillerLeaf[]; visible: Cull }) {
+const Filler = memo(function Filler({
+  leaves,
+  visible,
+  shown,
+}: {
+  leaves: FillerLeaf[];
+  visible: Cull;
+  shown: (personId: string) => boolean;
+}) {
   return (
     <g aria-hidden="true" className="lt-filler">
       {leaves
-        .filter((l) => inView(visible, [l.x, l.y]))
+        .filter((l) => inView(visible, [l.x, l.y]) && shown(l.of))
         .map((l, i) => (
           <path
             key={i}
@@ -792,7 +954,144 @@ const css = `
 .lt-spouse-name { fill: ${T.inkOnFemale}; font: 600 13px ${font}; text-anchor: start; paint-order: stroke; stroke: ${T.paper}; stroke-width: 3px; }
 .lt-title text { fill: #5A3A14; font: 700 84px var(--tree-title-font, 'Aref Ruqaa', serif); text-anchor: middle; }
 .lt-title-rule { fill: none; stroke: ${T.gold}; stroke-width: 2; }
+.lt-leaf.lt-fresh .lt-blade { animation: lt-welcome 1.1s ease-in-out 2; }
+.lt-medal.lt-fresh .lt-medal-face { animation: lt-welcome 1.1s ease-in-out 2; }
+@keyframes lt-welcome { 0%,100% { filter: drop-shadow(0 2px 2px rgba(60,40,10,.22)); } 50% { filter: brightness(1.1) drop-shadow(0 0 14px ${T.gold}); } }
 @keyframes lt-sway { 0%,100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
 @keyframes lt-pulse { 0%,100% { stroke-opacity: 1; } 50% { stroke-opacity: .35; } }
-@media (prefers-reduced-motion: reduce) { .lt-sway, .lt-proposed { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lt-sway, .lt-proposed, .lt-fresh .lt-blade, .lt-fresh .lt-medal-face { animation: none; } }
 `;
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+
+/** Where everything was, by person, so a new layout can start from it. */
+interface Geometry {
+  branches: Map<string, Branch2D>;
+  marks: Map<string, PersonMark>;
+  canopy: TreeLayout2D['canopy'];
+  trunkTop: Vec2;
+}
+
+function geometryOf(l: TreeLayout2D): Geometry {
+  return {
+    branches: new Map(l.branches.map((b) => [b.personId, b])),
+    marks: new Map(l.marks.map((m) => [m.personId, m])),
+    canopy: l.canopy,
+    trunkTop: l.trunkTop,
+  };
+}
+
+const mixV = (a: Vec2, b: Vec2, t: number): Vec2 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+];
+const mixAngle = (a: number, b: number, t: number) => {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + d * t;
+};
+
+/**
+ * The tree part way (t) from where it was to where it is going. People who were already there
+ * glide; a newcomer rides along with their father, so their branch never comes loose; a leaf
+ * that has just become a father fades out while his medallion grows in its place.
+ */
+function mixLayouts(
+  from: Geometry,
+  to: TreeLayout2D,
+  t: number,
+): { layout: TreeLayout2D; ghosts: { mark: PersonMark; fade: number }[]; becameFork: Set<string> } {
+  // How far each father still is from his new place, so his newcomers can follow him.
+  const lag = new Map<string, Vec2>();
+  const offset = (id: string | null): Vec2 => {
+    if (!id) return [0, 0];
+    const hit = lag.get(id);
+    if (hit) return hit;
+    const a = from.marks.get(id)?.position;
+    const b = to.markById.get(id)?.position;
+    const own: Vec2 = a && b ? [(a[0] - b[0]) * (1 - t), (a[1] - b[1]) * (1 - t)] : [0, 0];
+    const v: Vec2 = a ? own : offset(to.branches.find((x) => x.personId === id)?.parentId ?? null);
+    lag.set(id, v);
+    return v;
+  };
+  const shift = (p: Vec2, d: Vec2): Vec2 => [p[0] + d[0], p[1] + d[1]];
+
+  const branches = to.branches.map((b): Branch2D => {
+    const was = from.branches.get(b.personId);
+    if (!was) {
+      const d = offset(b.parentId);
+      return { ...b, curve: b.curve.map((p) => shift(p, d)) as unknown as Branch2D['curve'] };
+    }
+    return {
+      ...b,
+      curve: [0, 1, 2, 3].map((i) =>
+        mixV(was.curve[i]!, b.curve[i]!, t),
+      ) as unknown as Branch2D['curve'],
+      widthStart: was.widthStart + (b.widthStart - was.widthStart) * t,
+      widthEnd: was.widthEnd + (b.widthEnd - was.widthEnd) * t,
+    };
+  });
+  const becameFork = new Set<string>();
+  const ghosts: { mark: PersonMark; fade: number }[] = [];
+  const marks = to.marks.map((m): PersonMark => {
+    const was = from.marks.get(m.personId);
+    if (!was) return { ...m, position: shift(m.position, offset(m.personId)) };
+    const position = mixV(was.position, m.position, t);
+    if (was.kind === 'leaf' && m.kind === 'fork') {
+      becameFork.add(m.personId);
+      ghosts.push({
+        mark: { ...was, position, angle: mixAngle(was.angle, m.angle, t) },
+        fade: 1 - t,
+      });
+    }
+    return { ...m, position, angle: mixAngle(was.angle, m.angle, t) };
+  });
+  const canopy = {
+    center: mixV(from.canopy.center, to.canopy.center, t),
+    rx: from.canopy.rx + (to.canopy.rx - from.canopy.rx) * t,
+    ry: from.canopy.ry + (to.canopy.ry - from.canopy.ry) * t,
+  };
+  return {
+    layout: {
+      ...to,
+      branches,
+      marks,
+      markById: new Map(marks.map((m) => [m.personId, m])),
+      canopy,
+      trunkTop: mixV(from.trunkTop, to.trunkTop, t),
+    },
+    ghosts,
+    becameFork,
+  };
+}
+
+/**
+ * When each person sprouts the first time a tree opens: the trunk rises, then each generation
+ * of branches grows from the one before, and every father's leaves unfold once his branch is
+ * out. Generations overlap so a deep tree still grows in about four seconds.
+ */
+function sproutPlan(lineage: Lineage, t0: number): { times: Map<string, number>; end: number } {
+  const times = new Map<string, number>();
+  let deepest = 1;
+  const walk = (n: Lineage['root']) => {
+    deepest = Math.max(deepest, n.depth);
+    n.children.forEach(walk);
+  };
+  walk(lineage.root);
+  const step = Math.min(460, 2200 / deepest);
+  let end = t0;
+  const visit = (n: Lineage['root'], at: number) => {
+    times.set(n.person.id, at);
+    end = Math.max(end, at + SPROUT_MS);
+    n.children.forEach((c) => {
+      const jitter = (hashIndex(c.person.id, 100) / 100) * step * 0.45;
+      // A son with sons of his own grows as a branch; a leaf unfolds as its father's wood arrives.
+      const wait = c.children.length ? step : SPROUT_MS * 0.55;
+      visit(c, at + (n.depth === 0 ? SPROUT_MS * 0.8 : wait) + jitter);
+    });
+  };
+  visit(lineage.root, t0);
+  return { times, end };
+}

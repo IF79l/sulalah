@@ -67,17 +67,22 @@ export function Sheet({
   children,
   label,
   footer,
+  peek = false,
 }: {
   children: ReactNode;
   label?: string;
   footer?: ReactNode;
+  /** On a phone, stay low so the tree above it stays in view (a person's card). */
+  peek?: boolean;
 }) {
   return (
     <section
       aria-label={label}
       aria-live="polite"
+      data-sheet=""
       className={cn(
-        'fixed inset-x-0 bottom-0 z-20 flex max-h-[72dvh] animate-rise flex-col overflow-hidden border border-b-0 border-gold-light/35 bg-card/95 shadow-sheet backdrop-blur-md',
+        'fixed inset-x-0 bottom-0 z-20 flex animate-rise flex-col overflow-hidden border border-b-0 border-gold-light/35 bg-card/95 shadow-sheet backdrop-blur-md',
+        peek ? 'max-h-[50dvh]' : 'max-h-[72dvh]',
         'rounded-t-3xl pb-[env(safe-area-inset-bottom,0px)]',
         'md:start-6 md:end-auto md:top-20 md:bottom-auto md:max-h-[calc(100dvh-6.5rem)] md:w-[400px] md:rounded-2xl md:border-b md:pb-0 md:shadow-float',
       )}

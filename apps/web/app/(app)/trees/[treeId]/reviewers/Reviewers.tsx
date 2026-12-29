@@ -144,7 +144,7 @@ export function Reviewers() {
             className="flex flex-wrap items-center gap-4 rounded-2xl border border-line/40 bg-card p-4"
           >
             <Medallion name={r.name} />
-            <div className="grid min-w-0 flex-1 gap-1">
+            <div className="grid min-w-44 flex-1 gap-1">
               <span className="text-body font-semibold text-forest">{r.name}</span>
               <span className="flex flex-wrap gap-1.5">
                 {r.scope === 'all' ? (
