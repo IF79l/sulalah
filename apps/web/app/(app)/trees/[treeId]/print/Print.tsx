@@ -4,7 +4,8 @@ import { LivingTree } from '@sulalah/tree-svg';
 import { Button, Icon, Segmented, cn } from '@sulalah/ui';
 import { useMemo, useState } from 'react';
 import { AppShell, Panel } from '@/components/AppShell';
-import { generations, lineage, num, useDemo } from '@/lib/demo-store';
+import { generations, lineage, useDemo } from '@/lib/demo-store';
+import { generationsCount, peopleCount } from '@/lib/counts';
 
 /** Paper sizes the poster prints on, with their width-to-height ratio (ISO A series). */
 const papers = { A4: 'A4', A3: 'A3', A2: 'A2' } as const;
@@ -136,7 +137,7 @@ export function Print() {
                 {caption}
               </span>
               <span className="text-[clamp(0.55rem,1.1vw,0.75rem)] text-muted">
-                {num(count)} فردًا في {num(generations(people, s.tree.rootId))} أجيال · {printed}
+                {peopleCount(count)} في {generationsCount(generations(people, s.tree.rootId))} · {printed}
               </span>
               <span className="text-[clamp(0.5rem,1vw,0.68rem)] text-muted/80">
                 اعتماد مالك الشجرة توثيق عائلي، وليس إثباتًا رسميًا للنسب.

@@ -9,6 +9,7 @@ import { meets, type Need } from '@/components/AppShell';
 import { backendOn } from '@/lib/backend';
 import { TREE_ID, canReview, generations, update, useDemo } from '@/lib/demo-store';
 import { useUnread } from '@/lib/notices';
+import { generationsCount, peopleCount } from '@/lib/counts';
 
 type Role = 'owner' | 'reviewer' | 'contributor';
 
@@ -291,7 +292,7 @@ export function TreesFrame({
               <Chip>{num(trees.length)}</Chip>
             </h1>
             <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-gold-light/40 bg-card px-5 py-2.5 shadow-xs">
-              <Stat label="أفراد في أشجارك" value={`${num(total)} فردًا`} />
+              <Stat label="أفراد في أشجارك" value={peopleCount(total)} />
               <span className="h-7 w-px bg-line/30" />
               <Stat label="بانتظار مراجعتك" value={num(waiting)} warn={waiting > 0} />
               <Link href="/trees/new" className={cn(buttonClass('primary', 'sm'), 'ms-auto')}>
@@ -408,7 +409,7 @@ export function TreeCardView({ tree: t }: { tree: TreeCard }) {
         </div>
         <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-xl border border-line/30 bg-surface-low px-3 py-1.5 text-caption font-medium text-forest">
           <Icon name="diversity_3" className="text-olive" />
-          {`${num(t.people)} فردًا · ${num(t.generations)} أجيال`}
+          {t.people ? `${peopleCount(t.people)} · ${generationsCount(t.generations)}` : peopleCount(0)}
         </span>
       </div>
 

@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { acceptInvite, myUserId, previewInvite } from '@/lib/collab-cloud';
-import { generations, lineage, num, useDemo } from '@/lib/demo-store';
+import { generations, lineage, useDemo } from '@/lib/demo-store';
+import { generationsCount, peopleCount } from '@/lib/counts';
 
 type Problem = 'expired' | 'used-up' | 'full' | 'stopped' | 'missing' | 'failed';
 
@@ -123,7 +124,7 @@ export function InviteLanding({ state }: { state: 'ok' | 'expired' | 'used-up' |
           <div className="grid gap-1">
             <h1 className="font-title text-[2.25rem]/[1.4] text-forest">{s.tree.title}</h1>
             <p className="text-body text-muted">
-              {num(people)} فردًا · {num(generations(s.people, s.tree.rootId))} أجيال
+              {peopleCount(people)} · {generationsCount(generations(s.people, s.tree.rootId))}
             </p>
           </div>
           <Steps steps={contributeSteps} />

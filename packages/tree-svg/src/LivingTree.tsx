@@ -147,7 +147,9 @@ function LivingTreeScene({
   // grows out of their father's branch, their leaf unfolds and their name fades in.
   // The first time a tree opens in a visit it sprouts from the ground, generation by generation.
   // Decided before the first paint, so the grown tree never flashes up first.
-  const sproutKey = `lt-sprouted:${rootId}:${title ?? ''}`;
+  // Keyed by the founder and a hash of the title, so the tree's name never sits in plain text in
+  // the browser's storage (names live only in the sealed tree file).
+  const sproutKey = `lt-sprouted:${rootId}:${hashText(title ?? '')}`;
   const [first] = useState(() => {
     try {
       if (still || prefersReducedMotion() || sessionStorage.getItem(sproutKey) === '1') return null;
@@ -422,12 +424,19 @@ function closeUp(layout: TreeLayout2D, full: Box, id: string | null): Box {
   const mark = id ? layout.markById.get(id) : undefined;
   if (!mark) return full;
   const [x, y] = mark.position;
-  if (mark.kind === 'root') return { minX: x - 260, maxX: x + 260, minY: y - 260, maxY: 60 };
   if (mark.kind === 'leaf') return { minX: x - 220, maxX: x + 220, minY: y - 240, maxY: y + 200 };
   // A father's close-up: him, his children's leaves and his sons' medallions, readable at a glance.
   // The rest of his line stays in view at the edges, one tap away.
   const family = layout.branches.filter((b) => b.parentId === mark.personId).map((b) => b.curve[3]);
   const box = boxOf([mark.position, ...family]);
+  // The founder keeps his trunk in the shot too, and his children's leaves above it.
+  if (mark.kind === 'root')
+    return {
+      minX: Math.min(x - 260, box.minX - 140),
+      maxX: Math.max(x + 260, box.maxX + 140),
+      minY: Math.min(y - 260, box.minY - 150),
+      maxY: 60,
+    };
   return { minX: box.minX - 140, maxX: box.maxX + 140, minY: box.minY - 150, maxY: box.maxY + 110 };
 }
 
@@ -1094,4 +1103,14 @@ function sproutPlan(lineage: Lineage, t0: number): { times: Map<string, number>;
   };
   visit(lineage.root, t0);
   return { times, end };
+}
+
+/** A short, non-reversible tag for a text (FNV-1a), for storage keys that must not hold names. */
+function hashText(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
 }

@@ -15,6 +15,7 @@ import {
   unsaved,
   useSaveStatus,
 } from '@/lib/live-tree';
+import { deleteTree } from '@/lib/collab-cloud';
 import { supabase } from '@/lib/supabase/client';
 import { loadTreeFile } from '@/lib/tree-cloud';
 import { treeKey } from '@/lib/tree-keys';
@@ -41,6 +42,8 @@ export function LiveTreeGate({ treeId, children }: { treeId: string; children: R
   );
   /** What went wrong, shown on the staging copy so a failure can be told apart. */
   const [why, setWhy] = useState<string>();
+  /** Only the owner may delete a tree that cannot open. */
+  const [owner, setOwner] = useState(false);
 
   const open = async () => {
     const db = supabase();
@@ -72,6 +75,7 @@ export function LiveTreeGate({ treeId, children }: { treeId: string; children: R
       return setPhase('failed');
     }
     if (!member.data || !tree.data) return setPhase('no-access');
+    setOwner(member.data.role === 'owner');
 
     try {
       const key = await treeKey(treeId);
@@ -154,11 +158,7 @@ export function LiveTreeGate({ treeId, children }: { treeId: string; children: R
         icon="park"
         title="هذي شجرة تجريبية قديمة"
         body="زُرعت قبل التحديث الأخير، فما تنفتح. ازرع شجرة جديدة."
-        action={
-          <Link href="/trees/new" className={buttonClass('primary')}>
-            ازرع شجرة
-          </Link>
-        }
+        action={<DeadTreeActions treeId={treeId} owner={owner} />}
       />
     );
   if (phase === 'empty')
@@ -167,11 +167,7 @@ export function LiveTreeGate({ treeId, children }: { treeId: string; children: R
         icon="park"
         title="الشجرة ما حُفظت بعد"
         body="انقطع الحفظ وقت إنشائها. ازرعها من جديد من أشجارك."
-        action={
-          <Link href="/trees/new" className={buttonClass('primary')}>
-            ازرع شجرة
-          </Link>
-        }
+        action={<DeadTreeActions treeId={treeId} owner={owner} />}
       />
     );
   return (
@@ -179,6 +175,54 @@ export function LiveTreeGate({ treeId, children }: { treeId: string; children: R
       {children}
       <SaveBadge />
     </>
+  );
+}
+
+/**
+ * For a tree that cannot open: plant a new one, and for its owner, delete this one so it stops
+ * counting toward the account's tree limit. Deleting asks once more before it goes.
+ */
+function DeadTreeActions({ treeId, owner }: { treeId: string; owner: boolean }) {
+  const router = useRouter();
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      await deleteTree(treeId);
+      router.replace('/trees');
+      router.refresh();
+    } catch {
+      setBusy(false);
+      setError(true);
+    }
+  };
+  return (
+    <div className="grid justify-items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <Link href="/trees/new" className={buttonClass('primary')}>
+          ازرع شجرة
+        </Link>
+        {owner ? (
+          sure ? (
+            <Button variant="danger" disabled={busy} onClick={() => void remove()}>
+              {busy ? 'نحذفها…' : 'متأكد؟ احذفها نهائيًا'}
+            </Button>
+          ) : (
+            <Button variant="ghost" onClick={() => setSure(true)}>
+              احذف هذي الشجرة
+            </Button>
+          )
+        ) : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-caption font-medium text-danger">
+          ما قدرنا نحذفها، حاول مرة ثانية
+        </p>
+      ) : null}
+    </div>
   );
 }
 

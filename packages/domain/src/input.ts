@@ -46,6 +46,10 @@ export function nameProblem(name: string): string | null {
   const n = cleanName(name);
   if (!n) return 'اكتب الاسم';
   if (n.length > NAME_MAX) return `الاسم أطول من ${NAME_MAX} حرفًا`;
+  // Names are letters: digits and symbols are almost always a slip (or markup), never a name.
+  // Only new entries are checked; the server keeps accepting names already in a tree.
+  if (/[0-9\u0660-\u0669\u06F0-\u06F9]/.test(n)) return 'الاسم ما يكون فيه أرقام';
+  if (/[<>{}\[\]=\/\\@#$%^*|~`_+;:"!?؟()&]/.test(n)) return 'الاسم حروف فقط، بدون رموز';
   return null;
 }
 

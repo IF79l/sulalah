@@ -17,6 +17,10 @@ import { TREE_ID, names, newId, replaceTree, update } from '@/lib/demo-store';
 import { appEnv } from '@/lib/backend';
 import { supabase } from '@/lib/supabase/client';
 import { SaveRefused, plantTree } from '@/lib/tree-cloud';
+import { peopleCount } from '@/lib/counts';
+
+/** Most trees one account can own; create_tree in the database refuses the next one. */
+const TREE_LIMIT = 10;
 
 const steps = [
   { title: 'اسم الشجرة', icon: 'edit' },
@@ -133,7 +137,7 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
     if (count > cap) {
       setPlanting(false);
       setPlantError(
-        `كل شجرة تبدأ بالباقة المجانية "العائلة" (حتى ${num(cap)} فرد) إلى أن تتفعل الباقة اللي اخترتها، وملفك فيه ${num(count)}. ازرعها الآن بدون الملف أو بملف أصغر، وتكمّل الأسماء بعد تفعيل الباقة.`,
+        `كل شجرة تبدأ بالباقة المجانية "العائلة" (حتى ${peopleCount(cap)}) إلى أن تتفعل الباقة اللي اخترتها، وملفك فيه ${num(count)}. ازرعها الآن بدون الملف أو بملف أصغر، وتكمّل الأسماء بعد تفعيل الباقة.`,
       );
       return;
     }
@@ -158,6 +162,12 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
       const why = (e as { code?: string; message?: string }) ?? {};
       if (e instanceof SaveRefused) {
         setPlantError(`ما قدرنا نزرع الشجرة: ${e.message}`);
+        return;
+      }
+      if (why.message === 'tree limit reached') {
+        setPlantError(
+          `وصلت للحد الأعلى: ${num(TREE_LIMIT)} أشجار لكل حساب. احذف شجرة ما تحتاجها من إعداداتها، ثم ازرع الجديدة.`,
+        );
         return;
       }
       setPlantError(
@@ -432,7 +442,7 @@ export function NewTreeWizard({ live }: { live?: boolean }) {
                         <span className="text-title font-bold text-forest">{p.name}</span>
                         <span className="text-body text-muted">{p.who}</span>
                         <span className="text-caption text-ink-soft">
-                          حتى {num(limits.maxPersons)} فرد ·{' '}
+                          حتى {peopleCount(limits.maxPersons)} ·{' '}
                           {limits.maxReviewers === 0
                             ? 'مجانًا، والمالك يراجع بنفسه'
                             : `${num(limits.maxReviewers)} ${limits.maxReviewers === 1 ? 'مدقق مساعد' : 'مدققين مساعدين'}`}
@@ -635,8 +645,8 @@ function CsvImport({
           {countedNames(imported.people, imported.rootId) > maxPersons ? (
             <p className="text-caption text-pending">
               {live
-                ? `العدد أكبر من حد باقة "العائلة" (${num(maxPersons)} فرد)، وكل شجرة تبدأ بها حتى تتفعل باقتها. خفّف الملف أو ازرعها بدونه الآن.`
-                : `العدد أكبر من حد الباقة (${num(maxPersons)} فرد). اختر باقة أكبر في الخطوة الجاية.`}
+                ? `العدد أكبر من حد باقة "العائلة" (${peopleCount(maxPersons)})، وكل شجرة تبدأ بها حتى تتفعل باقتها. خفّف الملف أو ازرعها بدونه الآن.`
+                : `العدد أكبر من حد الباقة (${peopleCount(maxPersons)}). اختر باقة أكبر في الخطوة الجاية.`}
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">

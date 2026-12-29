@@ -318,7 +318,7 @@ export function TreeSettings() {
                   disabled={!heir || busy}
                   onClick={() => void handOver()}
                 >
-                  انقلها لـ {heirName || '…'}
+                  انقلها لـ{heirName || '…'}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setTransferring(false)}>
                   إلغاء
