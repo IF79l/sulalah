@@ -15,8 +15,32 @@ function needsAccount(path: string) {
   return !!tree && isLiveTreeId(tree);
 }
 
+/**
+ * A change sent to our API from another site's page. Sign in cookies are SameSite=Lax, which
+ * already keeps them off most such requests; this refuses the rest, whatever the browser.
+ * Calls from servers (the code hook, the jobs) send no Origin and pass.
+ */
+function crossSite(request: NextRequest) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return false;
+  if (!request.nextUrl.pathname.startsWith('/api/')) return false;
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return true;
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
 /** Keeps the sign in fresh on every request and sends signed out people to the login page. */
 export async function proxy(request: NextRequest) {
+  if (crossSite(request))
+    return Response.json(
+      { error: { code: 'cross_site', message: 'طلب من موقع آخر' } },
+      { status: 403 },
+    );
   if (!backendOn) return NextResponse.next();
   let response = NextResponse.next({ request });
   const client = createServerClient(supabaseUrl, supabaseKey, {
