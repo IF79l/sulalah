@@ -7,8 +7,9 @@ import { supabaseStore } from '@/server/billing/store';
 import { flushWhatsApp } from '@/server/whatsapp/send';
 
 /**
- * The daily billing job (vercel.json crons): ends plans that are due, renews with saved cards,
- * retries declined renewals. Vercel calls it with "Authorization: Bearer $CRON_SECRET".
+ * The daily billing job (vercel.json crons on staging, deploy/riyadh/jobs on production): ends
+ * plans that are due, renews with saved cards, retries declined renewals. Called with
+ * "Authorization: Bearer $CRON_SECRET".
  */
 export async function GET(req: Request) {
   if (!backendOn) return new Response('not configured', { status: 503 });

@@ -1,0 +1,68 @@
+{
+	email {$ACME_EMAIL}
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# The site.
+{$APP_DOMAIN} {
+	import common
+	reverse_proxy web:3000
+}
+
+www.{$APP_DOMAIN} {
+	redir https://{$APP_DOMAIN}{uri} permanent
+}
+
+# The database's API (sign in, data, tree files), as Supabase serves it.
+{$API_DOMAIN} {
+	import common
+
+	# Like Supabase's gateway: every call carries one of the two project keys.
+	@nokey {
+		not header apikey {$ANON_KEY}
+		not header apikey {$SERVICE_ROLE_KEY}
+		not method OPTIONS
+		# Files in public buckets are read by plain links, as on Supabase.
+		not path /storage/v1/object/public/*
+	}
+	@preflight method OPTIONS
+
+	# Only the site may call it from a browser. Set after the services answer, replacing theirs.
+	header {
+		Access-Control-Allow-Origin https://{$APP_DOMAIN}
+		Access-Control-Allow-Credentials true
+		Access-Control-Allow-Headers "authorization, apikey, content-type, x-client-info, x-upsert, x-supabase-api-version, accept-profile, content-profile, prefer, range, cache-control"
+		Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+		Access-Control-Expose-Headers "content-range, content-length, etag"
+		Access-Control-Max-Age 86400
+		defer
+	}
+
+	# In the order written: refuse calls without a key, answer preflights, then pass the rest on.
+	route {
+		respond @nokey `{"message":"No API key found in request"}` 401
+		respond @preflight 204
+		handle_path /auth/v1/* {
+			reverse_proxy auth:9999
+		}
+		handle_path /rest/v1/* {
+			reverse_proxy rest:3000
+		}
+		handle_path /storage/v1/* {
+			reverse_proxy storage:5000 {
+				header_up X-Forwarded-Prefix /storage/v1
+			}
+		}
+		respond 404
+	}
+}
