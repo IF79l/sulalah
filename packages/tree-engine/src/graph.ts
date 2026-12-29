@@ -38,11 +38,10 @@ export function buildLineage(
       weight: 1,
     };
     byId.set(person.id, node);
-    // Stable order: approved first, then by id, so adding a sibling never reshuffles the others.
+    // Brothers keep the order the family entered them, eldest first, with additions that are
+    // still waiting after them. A new sibling joins the end, so the others never reshuffle.
     const kids = [...(childrenOf.get(person.id) ?? [])].sort(
-      (a, b) =>
-        Number(a.status === 'proposed') - Number(b.status === 'proposed') ||
-        a.id.localeCompare(b.id),
+      (a, b) => Number(a.status === 'proposed') - Number(b.status === 'proposed'),
     );
     for (const kid of kids) {
       if (byId.has(kid.id)) continue;
