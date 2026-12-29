@@ -41,7 +41,7 @@ async function paidTree(cardNumber = '4111111111111111') {
 describe('checkout', () => {
   it('prices on the server and activates only through the webhook', async () => {
     const { store, checkout, res } = await paidTree();
-    expect(checkout.amount).toBe(4_900);
+    expect(checkout.amount).toBe(5_000);
     expect(res).toEqual({ status: 200, outcome: 'applied' });
     expect((await store.subscription('t1'))?.status).toBe('active');
     expect(store.invoices).toHaveLength(1);
@@ -148,7 +148,7 @@ describe('checkout', () => {
     const r = await openCheckout(store, {
       treeId: 't1',
       userId: 'u1',
-      plan: 'family',
+      plan: 'large',
       cycle: 'monthly',
       provider: 'sandbox',
       now,
@@ -168,8 +168,8 @@ describe('checkout', () => {
     });
     if (!r.ok) throw new Error();
     expect(r.checkout.kind).toBe('upgrade');
-    expect(r.checkout.amount).toBeLessThan(14_900);
-    expect(r.checkout.amount + r.checkout.credit).toBe(14_900);
+    expect(r.checkout.amount).toBeLessThan(15_000);
+    expect(r.checkout.amount + r.checkout.credit).toBe(15_000);
   });
 });
 
@@ -179,12 +179,12 @@ describe('renewals', () => {
   it('charges the saved card once, and moves to a waiting downgrade', async () => {
     const { store } = await paidTree();
     const sub = store.subs.get('t1')!;
-    sub.scheduledPlan = 'family';
+    sub.scheduledPlan = 'large';
     sub.scheduledCycle = 'monthly';
     const deps = { store, provider, now: later(sub), callbackUrl: 'https://x/return' };
     expect(await runRenewals(deps)).toMatchObject({ charged: 1 });
-    expect(store.subs.get('t1')!.plan).toBe('family');
-    expect(store.invoices.at(-1)!.amount).toBe(1_900);
+    expect(store.subs.get('t1')!.plan).toBe('large');
+    expect(store.invoices.at(-1)!.amount).toBe(2_000);
     expect(await runRenewals(deps)).toMatchObject({ charged: 0 });
   });
 

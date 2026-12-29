@@ -1,9 +1,16 @@
-import { defaultPlanLimits, type PlanId, type PlanOffer } from '@sulalah/domain';
+import {
+  defaultPlanLimits,
+  isFreePlan,
+  launchPlanPrices,
+  type PlanId,
+  type PlanOffer,
+} from '@sulalah/domain';
 import { Icon, Logo, buttonClass, cn } from '@sulalah/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { InView } from '@/components/home/InView';
 import { PlanArt } from '@/components/home/PlanArt';
+import { backendOn } from '@/lib/backend';
 
 /** The public pages' shared frame: the top bar, the plans, and the closing footer. */
 
@@ -13,20 +20,31 @@ export const wrap =
 export const d = (n: number) => ({ ['--d' as string]: n });
 
 export const plans: { id: PlanId; name: string; who: string }[] = [
-  { id: 'family', name: 'العائلة', who: 'أب وأبناؤه وأحفاده' },
+  { id: 'family', name: 'العائلة', who: 'أب وأبناؤه، لتبدأ مجانًا' },
+  { id: 'large', name: 'العائلة الكبيرة', who: 'أب وأبناؤه وأحفاده' },
   { id: 'extended', name: 'العائلة الممتدة', who: 'جد وأبناؤه وأحفاده وأبناء العمومة' },
   { id: 'tribe', name: 'القبيلة', who: 'نسب ممتد لعدة أجداد وفروع كثيرة' },
 ];
 
 /** What each plan includes beyond its limits; true means included. */
-const features: [label: string, family: boolean, extended: boolean, tribe: boolean][] = [
-  ['روابط دعوة للأقارب', true, true, true],
-  ['بحث عربي في الشجرة', true, true, true],
-  ['الأقارب يدخلون مجانًا', true, true, true],
-  ['نسخة احتياطية مشفّرة وتصدير CSV', true, true, true],
-  ['مدققون لأغصان محددة', false, true, true],
-  ['سجل بكل إضافة ومن اعتمدها', false, true, true],
+const features: [label: string, ...has: [boolean, boolean, boolean, boolean]][] = [
+  ['روابط دعوة للأقارب', true, true, true, true],
+  ['بحث عربي في الشجرة', true, true, true, true],
+  ['الأقارب يدخلون مجانًا', true, true, true, true],
+  ['نسخة احتياطية مشفّرة وتصدير CSV', true, true, true, true],
+  ['مدققون لأغصان محددة', false, true, true, true],
+  ['سجل بكل إضافة ومن اعتمدها', false, true, true, true],
 ];
+
+/** "مع مدققَين مساعدَين" and the like; the free plan's owner reviews alone. */
+const reviewersLine = (n: number) =>
+  n === 0
+    ? 'المالك يراجع الإضافات بنفسه'
+    : n === 1
+      ? 'مع مدقق مساعد واحد'
+      : n === 2
+        ? 'مع مدققَين مساعدَين'
+        : `مع ${num(n)} مدققين مساعدين`;
 
 /** On the home page the section links scroll; elsewhere they lead back to it. */
 export function SiteHeader({ home }: { home?: boolean }) {
@@ -74,12 +92,13 @@ const sar = (h: number) => `${(h / 100).toLocaleString('en-US', { maximumFractio
 /** The plan cards; with `offers` from the plans table they show its limits and prices. */
 export function PlanCards({ offers }: { offers?: PlanOffer[] } = {}) {
   return (
-    <div className="grid items-stretch gap-5 lg:grid-cols-3">
+    <div className="grid items-stretch gap-5 md:grid-cols-2 xl:grid-cols-4">
       {plans.map((p, i) => {
         const featured = p.id === 'extended';
         const offer = offers?.find((o) => o.id === p.id);
         const l = offer?.limits ?? defaultPlanLimits[p.id];
-        const price = offer?.prices;
+        // The live site shows what the plans table holds; the demo shows the launch prices.
+        const price = offer?.prices ?? (backendOn ? undefined : launchPlanPrices[p.id]);
         return (
           <InView
             as="article"
@@ -87,12 +106,16 @@ export function PlanCards({ offers }: { offers?: PlanOffer[] } = {}) {
             className={cn(
               'relative flex flex-col gap-7 rounded-[1.75rem] p-7 md:p-8',
               featured
-                ? 'plan-dark bg-forest text-ivory shadow-[0_40px_80px_-30px_rgb(22_56_47/0.6)] lg:-my-4 lg:py-11'
+                ? 'plan-dark bg-forest text-ivory shadow-[0_40px_80px_-30px_rgb(22_56_47/0.6)] xl:-my-4 xl:py-11'
                 : 'border border-line/60 bg-ivory',
             )}
           >
-            <div data-reveal style={d(i)} className="flex items-start justify-between gap-4">
-              <div className="grid gap-1">
+            <div
+              data-reveal
+              style={d(i)}
+              className="flex flex-wrap-reverse items-start justify-between gap-x-4 gap-y-3"
+            >
+              <div className="grid min-w-[11rem] flex-1 gap-1">
                 <h3 className={cn('text-h2 font-bold', featured ? 'text-ivory' : 'text-forest')}>
                   {p.name}
                 </h3>
@@ -127,8 +150,7 @@ export function PlanCards({ offers }: { offers?: PlanOffer[] } = {}) {
                 </span>
               </p>
               <p className={cn('text-body', featured ? 'text-ivory/80' : 'text-ink-soft')}>
-                مع{' '}
-                {l.maxReviewers === 1 ? 'مدقق مساعد واحد' : `${num(l.maxReviewers)} مدققين مساعدين`}
+                {reviewersLine(l.maxReviewers)}
               </p>
             </div>
             <p
@@ -137,15 +159,24 @@ export function PlanCards({ offers }: { offers?: PlanOffer[] } = {}) {
                 featured ? 'text-gold-light' : 'text-forest',
               )}
             >
-              {price?.monthly ? (
+              {isFreePlan(p.id) ? (
                 <>
-                  {sar(price.monthly)} شهريًا
-                  {price.annual ? (
+                  مجانًا
+                  <span className="block text-caption font-normal opacity-80">
+                    بلا مدة، وتنتقل لباقة أكبر حين تكبر الشجرة
+                  </span>
+                </>
+              ) : price?.annual ? (
+                <>
+                  {sar(price.annual)} سنويًا
+                  {price.monthly ? (
                     <span className="block text-caption font-normal opacity-80">
-                      أو {sar(price.annual)} سنويًا
+                      أو {sar(price.monthly)} شهريًا
                     </span>
                   ) : null}
                 </>
+              ) : price?.monthly ? (
+                `${sar(price.monthly)} شهريًا`
               ) : (
                 'السعر يُعلن عند الإطلاق'
               )}
@@ -159,7 +190,7 @@ export function PlanCards({ offers }: { offers?: PlanOffer[] } = {}) {
                 'mt-auto w-full',
               )}
             >
-              ابدأ بباقة {p.name}
+              {isFreePlan(p.id) ? 'ابدأ مجانًا' : `ابدأ بباقة ${p.name}`}
             </Link>
           </InView>
         );

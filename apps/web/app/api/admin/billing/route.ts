@@ -134,7 +134,7 @@ export async function GET() {
   return json(body);
 }
 
-const plan = z.enum(planIds as ['family', 'extended', 'tribe']);
+const plan = z.enum(planIds as ['family', 'large', 'extended', 'tribe']);
 const halalas = z.number().int().min(100).max(10_000_000).nullable();
 const action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('prices'), plan, monthly: halalas, annual: halalas }),

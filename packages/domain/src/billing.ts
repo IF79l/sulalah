@@ -3,7 +3,7 @@
  * effect, how VAT splits out of a price, and what a Saudi simplified tax invoice must carry.
  * Pure functions only; the server stores the result and the payment webhook applies it.
  */
-import type { PlanId, PlanLimits } from './plans';
+import { isFreePlan, type PlanId, type PlanLimits } from './plans';
 
 export type BillingCycle = 'monthly' | 'annual';
 
@@ -14,7 +14,7 @@ export const MIN_CHARGE_HALALAS = 100;
 export const SAUDI_VAT_BP = 1500;
 
 /** Larger plans rank higher; moving up is an upgrade, down is a downgrade. */
-export const planRank: Record<PlanId, number> = { family: 1, extended: 2, tribe: 3 };
+export const planRank: Record<PlanId, number> = { family: 1, large: 2, extended: 3, tribe: 4 };
 
 /** Prices in halalas, VAT included as Saudi consumer prices must be. Null: not on sale yet. */
 export interface PlanPrices {
@@ -111,7 +111,7 @@ export const inForce = (s: CurrentSubscription | null | undefined) =>
 /**
  * What moving to `plan` on `cycle` costs today. Upgrades start a fresh period now and credit
  * the unused days of the old one; downgrades wait for the period to end, so nobody loses what
- * they paid for. Answers null when the price is not set.
+ * they paid for. Answers null when the price is not set, and for the free plan.
  */
 export function quote(
   current: CurrentSubscription | null,
@@ -119,6 +119,8 @@ export function quote(
   offer: PlanOffer,
   now: Date,
 ): Quote | null {
+  // The free plan is never bought: a tree is on it until it subscribes to a bigger one.
+  if (isFreePlan(target.plan)) return null;
   const price = priceOf(offer, target.cycle);
   if (price === null) return null;
   const base = { plan: target.plan, cycle: target.cycle, price };

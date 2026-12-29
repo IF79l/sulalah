@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  defaultPlanLimits,
   inForce,
+  isFreePlan,
   onSale,
   planIds,
   planRank,
@@ -103,10 +105,10 @@ export function Plan() {
       periodEnd: sub.periodEnd ? new Date(sub.periodEnd) : null,
     },
   );
-  const shownCycle = cycle ?? sub?.cycle ?? 'monthly';
+  const shownCycle = cycle ?? sub?.cycle ?? 'annual';
   const plan = preview === 'real' ? (view?.plan ?? s.plan) : 'family';
   const offer = view?.offers.find((o) => o.id === plan);
-  const limits = offer?.limits ?? { maxPersons: 50, maxReviewers: 1 };
+  const limits = offer?.limits ?? defaultPlanLimits.family;
   const used =
     preview === 'near'
       ? Math.ceil(limits.maxPersons * 0.92)
@@ -291,15 +293,15 @@ export function Plan() {
                     value={shownCycle}
                     onChange={setCycle}
                     options={[
-                      { value: 'monthly', label: 'شهري' },
                       { value: 'annual', label: 'سنوي' },
+                      { value: 'monthly', label: 'شهري' },
                     ]}
                   />
                 </div>
               ) : null}
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {planIds.map((id) => (
                 <PlanCard
                   key={id}
@@ -321,8 +323,7 @@ export function Plan() {
             {view.mode !== 'moyasar' && selling ? (
               <p className="flex items-center gap-2 text-caption text-muted">
                 <Icon name="science" className="text-[1.1rem]" />
-                أسعار تجريبية لتجربة الدفع فقط. الأسعار الفعلية تُعلن عند الإطلاق، ولا يُخصم أي مبلغ
-                هنا.
+                هذي أسعار الإطلاق، والدفع هنا تجريبي ولا يُخصم أي مبلغ.
               </p>
             ) : null}
           </section>
@@ -461,6 +462,7 @@ function PlanCard({
   const scheduled = sub?.scheduledPlan === id && sub.scheduledCycle === cycle;
   const saving = cycle === 'annual' ? annualSaving(offer) : 0;
   const bigger = planRank[id] > planRank[view.plan];
+  const free = isFreePlan(id);
 
   return (
     <article
@@ -478,10 +480,16 @@ function PlanCard({
       </div>
       <p className="text-body text-ink-soft">
         حتى <strong className="text-forest">{num(offer.limits.maxPersons)}</strong> فردًا، و
-        {num(offer.limits.maxReviewers)}{' '}
-        {offer.limits.maxReviewers === 1 ? 'مدقق مساعد' : 'مدققين مساعدين'}
+        {offer.limits.maxReviewers === 0
+          ? 'المالك يراجع بنفسه'
+          : `${num(offer.limits.maxReviewers)} ${offer.limits.maxReviewers === 1 ? 'مدقق مساعد' : 'مدققين مساعدين'}`}
       </p>
-      {price === null ? (
+      {free ? (
+        <p className="grid gap-1">
+          <span className="text-h2 font-bold text-forest">مجانًا</span>
+          <span className="text-caption text-muted">بلا مدة، لأي شجرة حتى {num(offer.limits.maxPersons)} فردًا</span>
+        </p>
+      ) : price === null ? (
         <p className="text-caption text-muted">السعر يُعلن عند الإطلاق</p>
       ) : (
         <p className="flex flex-wrap items-baseline gap-x-2">
@@ -496,7 +504,7 @@ function PlanCard({
       )}
 
       <div className="mt-auto grid gap-2">
-        {price === null || !q ? null : onIt ? null : scheduled ? (
+        {free || price === null || !q ? null : onIt ? null : scheduled ? (
           <p className="flex items-center gap-2 rounded-xl bg-olive-soft/40 p-3 text-caption text-on-olive-soft">
             <Icon name="schedule" />
             تنتقل لها عند التجديد

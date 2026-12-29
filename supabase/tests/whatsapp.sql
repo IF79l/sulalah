@@ -66,6 +66,8 @@ update public.profiles set first_name = 'شادي', father_name = 'سالم' whe
 select tests.ok((select count(*) from public.profiles where notify = 'whatsapp'
   and whatsapp_opt_in_at is not null) = 4, 'a new account gets WhatsApp notices, with the time it agreed');
 
+-- The free plan takes no assistant reviewers; this file needs one seat for its reviewer.
+update public.plans set max_reviewers = 1 where id = 'family';
 set role authenticated;
 select tests.as_user('dana');
 update public.profiles set notify = 'app' where id = auth.uid();

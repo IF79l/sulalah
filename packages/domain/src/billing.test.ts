@@ -6,7 +6,7 @@ import {
   quote,
   sar,
   splitVat,
-  testPlanPrices,
+  launchPlanPrices,
   validVatNumber,
   zatcaQr,
   type CurrentSubscription,
@@ -14,10 +14,10 @@ import {
 } from './index';
 import { defaultPlanLimits } from './plans';
 
-const offer = (id: 'family' | 'extended' | 'tribe'): PlanOffer => ({
+const offer = (id: 'family' | 'large' | 'extended' | 'tribe'): PlanOffer => ({
   id,
   limits: defaultPlanLimits[id],
-  prices: testPlanPrices[id],
+  prices: launchPlanPrices[id],
 });
 const at = (s: string) => new Date(s);
 
@@ -66,8 +66,8 @@ describe('quotes', () => {
   };
 
   it('charges the full price for a first subscription', () => {
-    const q = quote(null, { plan: 'family', cycle: 'monthly' }, offer('family'), now)!;
-    expect(q).toMatchObject({ kind: 'new', charge: 1_900, credit: 0 });
+    const q = quote(null, { plan: 'large', cycle: 'monthly' }, offer('large'), now)!;
+    expect(q).toMatchObject({ kind: 'new', charge: 2_000, credit: 0 });
     expect(q.periodEnd.toISOString()).toBe('2026-11-16T00:00:00.000Z');
   });
 
@@ -75,7 +75,7 @@ describe('quotes', () => {
     const q = quote(monthlyExtended, { plan: 'tribe', cycle: 'monthly' }, offer('tribe'), now)!;
     expect(q.kind).toBe('upgrade');
     expect(q.credit).toBe(2_450);
-    expect(q.charge).toBe(14_900 - 2_450);
+    expect(q.charge).toBe(15_000 - 2_450);
     expect(q.periodStart).toEqual(now);
   });
 
@@ -87,11 +87,11 @@ describe('quotes', () => {
       now,
     )!;
     expect(q.kind).toBe('upgrade');
-    expect(q.charge).toBe(49_000 - 2_450);
+    expect(q.charge).toBe(49_900 - 2_450);
   });
 
   it('waits for the period end on a downgrade and charges nothing now', () => {
-    const q = quote(monthlyExtended, { plan: 'family', cycle: 'monthly' }, offer('family'), now)!;
+    const q = quote(monthlyExtended, { plan: 'large', cycle: 'monthly' }, offer('large'), now)!;
     expect(q).toMatchObject({ kind: 'downgrade', charge: 0 });
     expect(q.periodStart).toEqual(monthlyExtended.periodEnd);
   });
@@ -113,8 +113,14 @@ describe('quotes', () => {
   it('gives a manual activation no credit', () => {
     const manual = { ...monthlyExtended, periodStart: null, periodEnd: null, provider: 'manual' };
     expect(quote(manual, { plan: 'tribe', cycle: 'monthly' }, offer('tribe'), now)!.charge).toBe(
-      14_900,
+      15_000,
     );
+  });
+
+  it('never sells the free plan', () => {
+    const priced = { ...offer('family'), prices: { monthly: 1_000, annual: 10_000 } };
+    expect(quote(null, { plan: 'family', cycle: 'annual' }, priced, now)).toBeNull();
+    expect(quote(monthlyExtended, { plan: 'family', cycle: 'monthly' }, priced, now)).toBeNull();
   });
 
   it('has nothing to sell before prices are set', () => {

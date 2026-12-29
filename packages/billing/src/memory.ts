@@ -2,7 +2,7 @@ import {
   defaultPlanLimits,
   nextRetry,
   planIds,
-  testPlanPrices,
+  launchPlanPrices,
   type PlanOffer,
 } from '@sulalah/domain';
 import type { BillingStore, Checkout, Renewable, Subscription } from './types';
@@ -14,7 +14,7 @@ import type { BillingStore, Checkout, Renewable, Subscription } from './types';
 export function memoryStore(offers?: PlanOffer[]) {
   const plans: PlanOffer[] =
     offers ??
-    planIds.map((id) => ({ id, limits: defaultPlanLimits[id], prices: testPlanPrices[id] }));
+    planIds.map((id) => ({ id, limits: defaultPlanLimits[id], prices: launchPlanPrices[id] }));
   const checkouts = new Map<string, Checkout>();
   const subs = new Map<string, Subscription & { cardToken: string | null }>();
   const invoices: { id: string; checkoutId: string; amount: number }[] = [];

@@ -1,6 +1,6 @@
 'use client';
 
-import { splitVat, type BillingCycle, type PlanId } from '@sulalah/domain';
+import { paidPlanIds, splitVat, type BillingCycle, type PlanId } from '@sulalah/domain';
 import { Button, Field, Icon, latinDigits } from '@sulalah/ui';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import { brandName, cycleName, day, riyals } from '@/lib/billing/format';
 import type { CheckoutView } from '@/lib/billing/types';
 import { planName } from '@/lib/demo-store';
 
-const plans: PlanId[] = ['family', 'extended', 'tribe'];
+const plans: PlanId[] = paidPlanIds;
 const cycles: BillingCycle[] = ['monthly', 'annual'];
 
 /** Paying for a plan: the server's price, then the card. The plan turns on when the bank says so. */
